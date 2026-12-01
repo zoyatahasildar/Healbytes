@@ -1,3 +1,4 @@
+import { env } from "./env";
 import {
   formatMinutesToTime,
   getDayOfWeekFromIsoDate,
@@ -24,7 +25,14 @@ export const ALLOWED_APPOINTMENT_TRANSITIONS: Record<
   scheduled: ["confirmed", "rejected", "reschedule_requested", "cancelled"],
   confirmed: ["in_progress", "completed", "reschedule_requested", "cancelled"],
   in_progress: ["completed", "cancelled"],
-  reschedule_requested: ["confirmed", "reschedule_requested", "cancelled"],
+  reschedule_requested: [
+    "confirmed",
+    "rescheduled",
+    "reschedule_requested",
+    "rejected",
+    "cancelled",
+  ],
+  rescheduled: ["confirmed", "completed", "reschedule_requested", "cancelled"],
   completed: [],
   cancelled: [],
   rejected: [],
@@ -47,9 +55,41 @@ export function canTransitionAppointmentStatus(
   return ALLOWED_APPOINTMENT_TRANSITIONS[fromStatus].includes(toStatus);
 }
 
+export function isValidMeetingUrl(url?: string): boolean {
+  if (!url || !url.trim()) return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export function getAllowedAppointmentActions(appointment: DoctorAppointment) {
   const { status, mode, meetingUrl } = appointment;
   const isVirtual = mode === "video" || mode === "audio";
+
+  if (!env.useMockAuth) {
+    return {
+      canApprove:
+        status === "scheduled" ||
+        status === "reschedule_requested" ||
+        status === "rescheduled",
+      canReject: status === "scheduled" || status === "reschedule_requested",
+      canReschedule: status === "confirmed" || status === "rescheduled",
+      canStartConsultation: false,
+      canJoinMeeting:
+        (status === "confirmed" || status === "rescheduled") &&
+        isVirtual &&
+        isValidMeetingUrl(meetingUrl),
+      canComplete: status === "confirmed" || status === "rescheduled",
+      canCancel:
+        status === "scheduled" ||
+        status === "confirmed" ||
+        status === "reschedule_requested" ||
+        status === "rescheduled",
+    };
+  }
 
   return {
     canApprove: canTransitionAppointmentStatus(status, "confirmed"),
@@ -62,6 +102,7 @@ export function getAllowedAppointmentActions(appointment: DoctorAppointment) {
       canTransitionAppointmentStatus(status, "in_progress") &&
       isVirtual &&
       Boolean(meetingUrl),
+    canJoinMeeting: false,
     canComplete: canTransitionAppointmentStatus(status, "completed"),
     canCancel: canTransitionAppointmentStatus(status, "cancelled"),
   };
@@ -97,7 +138,11 @@ export function findConflictingAppointment(
 
   for (const existing of allAppointments) {
     if (existing.id === candidateId) continue;
-    if (existing.status !== "confirmed" && existing.status !== "in_progress") {
+    if (
+      existing.status !== "confirmed" &&
+      existing.status !== "in_progress" &&
+      existing.status !== "rescheduled"
+    ) {
       continue;
     }
 
@@ -324,7 +369,8 @@ export function matchesAppointmentFilter(
     case "approved":
       return (
         appointment.status === "confirmed" ||
-        appointment.status === "in_progress"
+        appointment.status === "in_progress" ||
+        appointment.status === "rescheduled"
       );
     case "upcoming": {
       const startMs = new Date(appointment.scheduledAt).getTime();
@@ -364,9 +410,15 @@ export function filterDoctorAppointments(
       }
 
       if (dateFilter) {
-        const local = getDateAndMinutesInTimezone(appt.scheduledAt, timezone);
-        if (!local || local.date !== dateFilter) {
-          return false;
+        if (appt.appointmentDate) {
+          if (appt.appointmentDate !== dateFilter) {
+            return false;
+          }
+        } else {
+          const local = getDateAndMinutesInTimezone(appt.scheduledAt, timezone);
+          if (!local || local.date !== dateFilter) {
+            return false;
+          }
         }
       }
 

@@ -1,13 +1,21 @@
 "use client";
 
 import * as React from "react";
+import { useAuth } from "@/hooks";
 import {
   validateOptionalReason,
   validateRescheduleProposal,
 } from "@/lib/doctor-appointments.validators";
+import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/formatters";
-import type { DoctorAppointment, DoctorAvailabilityConfig } from "@/types";
-import { Alert, Button, Input, Modal, Textarea } from "@/components/ui";
+import { doctorAvailabilityService } from "@/services";
+import type {
+  DoctorAppointment,
+  DoctorAvailabilityConfig,
+  DoctorAvailabilitySlot,
+  SelectOption,
+} from "@/types";
+import { Alert, Button, Input, Modal, Select, Textarea } from "@/components/ui";
 
 export type AppointmentActionModalType = "reject" | "reschedule" | "cancel";
 
@@ -21,7 +29,11 @@ export interface AppointmentActionModalProps {
   serverError: string | null;
   onClose: () => void;
   onConfirmReject: (reason?: string) => Promise<void>;
-  onConfirmReschedule: (proposedAt: string, reason?: string) => Promise<void>;
+  onConfirmReschedule: (
+    proposedAt: string,
+    reason?: string,
+    newSlotId?: string
+  ) => Promise<void>;
   onConfirmCancel: (reason?: string) => Promise<void>;
 }
 
@@ -45,11 +57,17 @@ export function AppointmentActionModal({
   onConfirmReschedule,
   onConfirmCancel,
 }: AppointmentActionModalProps) {
+  const { token } = useAuth();
+
   const [proposedAt, setProposedAt] = React.useState(() =>
     toLocalDateTimeInputValue(
       appointment.proposedRescheduleAt || appointment.scheduledAt
     )
   );
+  const [selectedSlotId, setSelectedSlotId] = React.useState("");
+  const [availableSlots, setAvailableSlots] = React.useState<
+    DoctorAvailabilitySlot[]
+  >([]);
   const [reason, setReason] = React.useState("");
   const [proposedAtError, setProposedAtError] = React.useState<
     string | undefined
@@ -57,6 +75,47 @@ export function AppointmentActionModal({
   const [reasonError, setReasonError] = React.useState<string | undefined>(
     undefined
   );
+
+  React.useEffect(() => {
+    if (
+      env.useMockAuth ||
+      !isOpen ||
+      actionType !== "reschedule" ||
+      !doctorAvailabilityService.listSlots
+    ) {
+      return;
+    }
+
+    let active = true;
+    doctorAvailabilityService
+      .listSlots(undefined, token ?? undefined)
+      .then((res) => {
+        if (!active) return;
+        const openSlots = res.data.filter(
+          (slot) =>
+            slot.status === "AVAILABLE" &&
+            slot.id !== appointment.availabilitySlotId
+        );
+        setAvailableSlots(openSlots);
+      })
+      .catch(() => {
+        if (active) setAvailableSlots([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [actionType, appointment.availabilitySlotId, isOpen, token]);
+
+  const slotOptions = React.useMemo<SelectOption[]>(() => {
+    return [
+      { label: "Enter custom date & time below", value: "" },
+      ...availableSlots.map((slot) => ({
+        label: `${slot.date} • ${slot.startTime}–${slot.endTime} (${slot.slotDurationMinutes} min)`,
+        value: slot.id,
+      })),
+    ];
+  }, [availableSlots]);
 
   const modalCopy = {
     reject: {
@@ -69,9 +128,11 @@ export function AppointmentActionModal({
         "e.g., Outside clinical specialty scope or schedule unavailable.",
     },
     reschedule: {
-      title: "Request Rescheduling",
-      description: `Propose a new consultation date and time for ${appointment.patientName}.`,
-      confirmLabel: "Send Reschedule Proposal",
+      title: "Reschedule Appointment",
+      description: `Select an open availability slot or propose a new date and time for ${appointment.patientName}.`,
+      confirmLabel: env.useMockAuth
+        ? "Send Reschedule Proposal"
+        : "Confirm Reschedule",
       variant: "primary" as const,
       reasonLabel: "Note for Patient (Optional)",
       reasonPlaceholder:
@@ -93,6 +154,36 @@ export function AppointmentActionModal({
     setReasonError(undefined);
 
     if (actionType === "reschedule") {
+      if (!env.useMockAuth) {
+        const rErr = validateOptionalReason(reason);
+        if (rErr) {
+          setReasonError(rErr);
+          return;
+        }
+
+        if (selectedSlotId) {
+          await onConfirmReschedule(
+            proposedAt,
+            reason.trim() || undefined,
+            selectedSlotId
+          );
+          return;
+        }
+
+        if (!proposedAt.trim()) {
+          setProposedAtError("Select an available slot or enter a date and time.");
+          return;
+        }
+        const parsedMs = new Date(proposedAt).getTime();
+        if (Number.isNaN(parsedMs) || parsedMs <= Date.now()) {
+          setProposedAtError("Reschedule date and time must be in the future.");
+          return;
+        }
+
+        await onConfirmReschedule(proposedAt, reason.trim() || undefined);
+        return;
+      }
+
       const check = validateRescheduleProposal(
         appointment,
         proposedAt,
@@ -141,11 +232,25 @@ export function AppointmentActionModal({
           <Alert variant="warning">
             This action cannot be undone. Once{" "}
             {actionType === "reject" ? "rejected" : "cancelled"}, the
-            appointment cannot be approved or started again.
+            appointment cannot be approved or completed again.
           </Alert>
         )}
 
-        {actionType === "reschedule" && (
+        {actionType === "reschedule" && !env.useMockAuth && availableSlots.length > 0 && (
+          <Select
+            label="Use Existing Available Slot (Recommended)"
+            name="newSlotId"
+            value={selectedSlotId}
+            options={slotOptions}
+            disabled={isSubmitting}
+            onChange={(e) => {
+              setSelectedSlotId(e.target.value);
+              setProposedAtError(undefined);
+            }}
+          />
+        )}
+
+        {actionType === "reschedule" && (!selectedSlotId || env.useMockAuth) && (
           <Input
             label="Proposed Date & Time"
             type="datetime-local"

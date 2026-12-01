@@ -371,7 +371,8 @@ export function DashboardOverviewShell() {
 
   const handleConfirmReschedule = async (
     proposedAt: string,
-    reason?: string
+    reason?: string,
+    newSlotId?: string
   ) => {
     if (!modalAction) return;
     setModalError(null);
@@ -380,7 +381,7 @@ export function DashboardOverviewShell() {
     try {
       const response = await doctorAppointmentsService.requestReschedule(
         modalAction.appointment.id,
-        { proposedAt, reason },
+        { proposedAt, reason, newSlotId },
         availability,
         token ?? undefined
       );

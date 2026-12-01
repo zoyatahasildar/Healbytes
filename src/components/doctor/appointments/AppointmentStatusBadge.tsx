@@ -10,6 +10,7 @@ const STATUS_DISPLAY: Record<
   confirmed: { label: "Approved", variant: "teal" },
   in_progress: { label: "In Progress", variant: "primary" },
   reschedule_requested: { label: "Reschedule Proposed", variant: "info" },
+  rescheduled: { label: "Rescheduled", variant: "info" },
   completed: { label: "Completed", variant: "success" },
   cancelled: { label: "Cancelled", variant: "neutral" },
   rejected: { label: "Rejected", variant: "danger" },

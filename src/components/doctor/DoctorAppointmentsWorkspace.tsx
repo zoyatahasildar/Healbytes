@@ -337,7 +337,8 @@ export function DoctorAppointmentsWorkspace() {
 
   const handleConfirmReschedule = async (
     proposedAt: string,
-    reason?: string
+    reason?: string,
+    newSlotId?: string
   ) => {
     if (!modalAction) return;
     setModalError(null);
@@ -346,7 +347,7 @@ export function DoctorAppointmentsWorkspace() {
     try {
       const response = await doctorAppointmentsService.requestReschedule(
         modalAction.appointment.id,
-        { proposedAt, reason },
+        { proposedAt, reason, newSlotId },
         availability,
         token ?? undefined
       );
@@ -422,6 +423,18 @@ export function DoctorAppointmentsWorkspace() {
           </Button>
         )}
 
+        {actions.canJoinMeeting && row.meetingUrl && (
+          <a
+            href={row.meetingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-8 items-center gap-1 rounded-lg bg-sky-600 px-2.5 text-xs font-medium text-white transition-colors hover:bg-sky-700"
+          >
+            Join Call
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          </a>
+        )}
+
         {actions.canComplete && (
           <Button
             type="button"
@@ -478,7 +491,15 @@ export function DoctorAppointmentsWorkspace() {
           variant="ghost"
           size="sm"
           leftIcon={<Eye className="h-3.5 w-3.5" />}
-          onClick={() => setSelectedDetailsId(row.id)}
+          onClick={() => {
+            setSelectedDetailsId(row.id);
+            if (!env.useMockAuth) {
+              doctorAppointmentsService
+                .getAppointmentById(row.id, token ?? undefined)
+                .then((res) => replaceUpdatedAppointment(res.data))
+                .catch(() => undefined);
+            }
+          }}
         >
           Details
         </Button>

@@ -11,6 +11,7 @@ export type AppointmentStatus =
   | "confirmed"
   | "in_progress"
   | "reschedule_requested"
+  | "rescheduled"
   | "completed"
   | "cancelled"
   | "rejected";
@@ -64,6 +65,10 @@ export interface AppointmentStatusHistoryEntry {
 
 export interface DoctorAppointment extends AppointmentSummary {
   patient: AppointmentPatientInfo;
+  availabilitySlotId?: string;
+  appointmentDate?: string; // YYYY-MM-DD
+  startTime?: string; // HH:mm
+  endTime?: string; // HH:mm
   patientNotes?: string;
   meetingUrl?: string;
   proposedRescheduleAt?: string;
@@ -95,6 +100,7 @@ export interface RejectAppointmentRequest {
 
 export interface RescheduleAppointmentRequest {
   proposedAt: string;
+  newSlotId?: string;
   reason?: string;
 }
 
@@ -124,6 +130,10 @@ export interface AppointmentActionResult {
 export interface DoctorAppointmentsAdapter {
   listAppointments(
     params?: ListDoctorAppointmentsParams,
+    token?: string
+  ): Promise<ApiResponse<DoctorAppointment[]>>;
+
+  listPendingAppointments?(
     token?: string
   ): Promise<ApiResponse<DoctorAppointment[]>>;
 
