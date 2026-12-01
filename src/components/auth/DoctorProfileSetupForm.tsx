@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   Award,
   Building2,
-  DollarSign,
   FileBadge2,
   LogOut,
   Stethoscope,
@@ -193,7 +192,7 @@ export function DoctorProfileSetupForm() {
         />
 
         <Input
-          label="Consultation Fee (USD)"
+          label="Consultation Fee (INR ₹)"
           type="number"
           name="consultationFee"
           min={0}
@@ -201,8 +200,8 @@ export function DoctorProfileSetupForm() {
           step="0.01"
           value={values.consultationFee}
           onChange={(e) => updateField("consultationFee", e.target.value)}
-          placeholder="e.g., 75"
-          leftAddon={<DollarSign className="h-4 w-4" />}
+          placeholder="e.g., 800"
+          leftAddon={<span className="text-xs font-semibold">₹</span>}
           error={fieldErrors.consultationFee}
           disabled={isSubmitting}
           required

@@ -3,8 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, KeyRound, Mail } from "lucide-react";
-import { DOCTOR_ROUTES } from "@/constants";
+import { DOCTOR_ROUTES, PATIENT_ROUTES } from "@/constants";
 import { useAuth } from "@/hooks";
+import { env } from "@/lib/env";
 import {
   validateForgotPasswordForm,
   validatePasswordStrength,
@@ -14,8 +15,16 @@ import { accountSecurityService } from "@/services";
 import { Form } from "@/components/forms";
 import { Alert, Button, Input, PasswordInput } from "@/components/ui";
 
-export function ForgotPasswordForm() {
+export interface ForgotPasswordFormProps {
+  portal?: "doctor" | "patient";
+}
+
+export function ForgotPasswordForm({ portal = "doctor" }: ForgotPasswordFormProps) {
   const { forgotPassword } = useAuth();
+  const loginHref =
+    portal === "patient" ? PATIENT_ROUTES.login : DOCTOR_ROUTES.login;
+  const emailPlaceholder =
+    portal === "patient" ? "patient@example.com" : "doctor@healbytes.com";
 
   const [mode, setMode] = React.useState<"request" | "reset">(() => {
     if (typeof window !== "undefined") {
@@ -57,8 +66,15 @@ export function ForgotPasswordForm() {
 
     setIsSubmitting(true);
     try {
-      const result = await forgotPassword({ email: email.trim() });
-      setSubmittedEmail(result.email);
+      if (portal === "patient") {
+        if (!env.useMockAuth) {
+          await accountSecurityService.forgotPassword(email.trim());
+        }
+        setSubmittedEmail(email.trim().toLowerCase());
+      } else {
+        const result = await forgotPassword({ email: email.trim() });
+        setSubmittedEmail(result.email);
+      }
     } catch (error) {
       setFormError(
         error instanceof Error
@@ -113,7 +129,7 @@ export function ForgotPasswordForm() {
           Your HealBytes password has been reset. You can now sign in with your
           new credentials.
         </Alert>
-        <Link href={DOCTOR_ROUTES.login} className="block">
+        <Link href={loginHref} className="block">
           <Button type="button" variant="primary" className="w-full" size="lg">
             Continue to Sign In
           </Button>
@@ -143,7 +159,7 @@ export function ForgotPasswordForm() {
           >
             Enter Reset Token
           </Button>
-          <Link href={DOCTOR_ROUTES.login} className="flex-1">
+          <Link href={loginHref} className="flex-1">
             <Button type="button" variant="primary" className="w-full">
               Back to Sign In
             </Button>
@@ -232,7 +248,7 @@ export function ForgotPasswordForm() {
             Request another email
           </button>
           <Link
-            href={DOCTOR_ROUTES.login}
+            href={loginHref}
             className="inline-flex items-center gap-1.5 font-medium text-slate-600 hover:text-sky-600"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -262,7 +278,7 @@ export function ForgotPasswordForm() {
             setFieldErrors({});
           }
         }}
-        placeholder="doctor@healbytes.com"
+        placeholder={emailPlaceholder}
         autoComplete="email"
         leftAddon={<Mail className="h-4 w-4" />}
         hint="We will send a secure link and token to reset your password."
@@ -292,7 +308,7 @@ export function ForgotPasswordForm() {
           Already have a token?
         </button>
         <Link
-          href={DOCTOR_ROUTES.login}
+          href={loginHref}
           className="inline-flex items-center gap-1.5 font-medium text-slate-600 transition-colors hover:text-sky-600"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />

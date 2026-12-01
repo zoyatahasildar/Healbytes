@@ -27,7 +27,8 @@ export function ProtectedPatientRoute({
     if (isLoading || isPatientAuthorized) return;
     if (
       pathname === PATIENT_ROUTES.login ||
-      pathname === PATIENT_ROUTES.register
+      pathname === PATIENT_ROUTES.register ||
+      pathname === PATIENT_ROUTES.forgotPassword
     ) {
       return;
     }

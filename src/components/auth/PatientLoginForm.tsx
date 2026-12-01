@@ -176,6 +176,13 @@ export function PatientLoginForm() {
             onChange={(e) => setRememberMe(e.target.checked)}
             disabled={isSubmitting}
           />
+
+          <Link
+            href={PATIENT_ROUTES.forgotPassword}
+            className="text-sm font-medium text-sky-600 transition-colors hover:text-sky-700"
+          >
+            Forgot password?
+          </Link>
         </div>
       </div>
 

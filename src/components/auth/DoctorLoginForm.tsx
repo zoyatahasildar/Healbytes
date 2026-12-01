@@ -194,7 +194,7 @@ export function DoctorLoginForm() {
             Temporary Mock Auth Mode
           </p>
           <p className="mt-0.5 text-slate-500">
-            Use a test account below until Member 3 connects the live backend:
+            Use a test account below while mock mode is enabled:
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             <Button

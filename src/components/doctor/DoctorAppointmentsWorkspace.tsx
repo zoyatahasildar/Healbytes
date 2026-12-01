@@ -650,8 +650,8 @@ export function DoctorAppointmentsWorkspace() {
           >
             Availability
           </Link>{" "}
-          to prevent double-booking. No external emails or push notifications are
-          sent until Member 3 connects the notification API.
+          to prevent double-booking. External emails are disabled while mock
+          mode is active.
         </Alert>
       )}
 

@@ -54,6 +54,16 @@ export function MessagesWorkspace({
 
   const wsRef = React.useRef<WebSocket | null>(null);
   const bottomRef = React.useRef<HTMLDivElement | null>(null);
+  const contactsRef = React.useRef(contacts);
+  const currentUserIdRef = React.useRef(currentUserId);
+
+  React.useEffect(() => {
+    contactsRef.current = contacts;
+  }, [contacts]);
+
+  React.useEffect(() => {
+    currentUserIdRef.current = currentUserId;
+  }, [currentUserId]);
 
   const loadThreads = React.useCallback(async () => {
     setIsLoadingConvs(true);
@@ -201,6 +211,49 @@ export function MessagesWorkspace({
           setMessages((prev) =>
             prev.some((m) => m.id === mapped.id) ? prev : [...prev, mapped]
           );
+          setConversations((prev) => {
+            const exists = prev.some(
+              (c) => c.conversationId === mapped.conversationId
+            );
+            if (exists) {
+              return prev.map((c) =>
+                c.conversationId === mapped.conversationId
+                  ? {
+                      ...c,
+                      lastMessage: mapped.content,
+                      lastMessageAt: mapped.createdAt,
+                      unreadCount: 0,
+                    }
+                  : c
+              );
+            }
+            const contactMatch = contactsRef.current.find(
+              (c) => c.conversationId === mapped.conversationId
+            );
+            if (!contactMatch) return prev;
+            return [
+              {
+                conversationId: contactMatch.conversationId,
+                otherUserId: contactMatch.otherUserId,
+                otherUserName: contactMatch.otherUserName,
+                otherUserRole: contactMatch.otherUserRole,
+                appointmentId: contactMatch.appointmentId,
+                lastMessage: mapped.content,
+                lastMessageAt: mapped.createdAt,
+                unreadCount: 0,
+              },
+              ...prev,
+            ];
+          });
+          if (
+            currentUserIdRef.current !== null &&
+            mapped.senderId !== currentUserIdRef.current &&
+            mapped.conversationId === selectedConvId
+          ) {
+            void messagesService
+              .markConversationRead(mapped.conversationId, token)
+              .catch(() => undefined);
+          }
         } catch {
           // ignore malformed event payload
         }

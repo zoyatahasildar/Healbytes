@@ -608,7 +608,7 @@ function MockDoctorAvailabilityWorkspace({
           <code className="rounded bg-sky-100/80 px-1 py-0.5 font-mono text-xs">
             doctorAvailabilityService
           </code>{" "}
-          until Member 3&apos;s scheduling APIs are connected.
+          while mock mode is enabled.
         </Alert>
       )}
 

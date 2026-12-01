@@ -7,7 +7,6 @@ import {
   Award,
   Building2,
   CheckCircle2,
-  DollarSign,
   FileBadge2,
   Mail,
   Phone,
@@ -407,26 +406,19 @@ export function DoctorProfileWorkspace() {
                   required
                 />
 
-                <Input
-                  label="Medical License Number"
-                  name="licenseNumber"
-                  value={values.licenseNumber}
-                  onChange={(e) => updateField("licenseNumber", e.target.value)}
-                  placeholder={
-                    env.useMockAuth
-                      ? "e.g., HB-MD-48210"
-                      : "Not supported by backend"
-                  }
-                  hint={
-                    env.useMockAuth
-                      ? undefined
-                      : "Not persisted by the current backend profile API."
-                  }
-                  leftAddon={<FileBadge2 className="h-4 w-4" />}
-                  error={fieldErrors.licenseNumber}
-                  disabled={isSaving || !env.useMockAuth}
-                  required={env.useMockAuth}
-                />
+                {env.useMockAuth && (
+                  <Input
+                    label="Medical License Number"
+                    name="licenseNumber"
+                    value={values.licenseNumber}
+                    onChange={(e) => updateField("licenseNumber", e.target.value)}
+                    placeholder="e.g., HB-MD-48210"
+                    leftAddon={<FileBadge2 className="h-4 w-4" />}
+                    error={fieldErrors.licenseNumber}
+                    disabled={isSaving}
+                    required
+                  />
+                )}
 
                 <Input
                   label="Clinic / Hospital Address"
@@ -459,7 +451,7 @@ export function DoctorProfileWorkspace() {
                 />
 
                 <Input
-                  label="Consultation Fee (USD)"
+                  label="Consultation Fee (INR ₹)"
                   type="number"
                   name="consultationFee"
                   min={0}
@@ -469,7 +461,7 @@ export function DoctorProfileWorkspace() {
                   onChange={(e) =>
                     updateField("consultationFee", e.target.value)
                   }
-                  leftAddon={<DollarSign className="h-4 w-4" />}
+                  leftAddon={<span className="text-xs font-semibold">₹</span>}
                   error={fieldErrors.consultationFee}
                   disabled={isSaving}
                   required

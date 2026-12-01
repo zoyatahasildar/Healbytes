@@ -4,7 +4,6 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   Award,
-  DollarSign,
   Lock,
   Mail,
   Phone,
@@ -280,7 +279,7 @@ export function DoctorRegisterForm() {
             />
 
             <Input
-              label="Consultation Fee (USD)"
+              label="Consultation Fee (INR ₹)"
               type="number"
               name="consultationFee"
               min={0}
@@ -288,8 +287,8 @@ export function DoctorRegisterForm() {
               step="0.01"
               value={values.consultationFee}
               onChange={(e) => updateField("consultationFee", e.target.value)}
-              placeholder="e.g., 75"
-              leftAddon={<DollarSign className="h-4 w-4" />}
+              placeholder="e.g., 800"
+              leftAddon={<span className="text-xs font-semibold">₹</span>}
               error={fieldErrors.consultationFee}
               disabled={isSubmitting}
               required

@@ -328,8 +328,8 @@ export function LiveAvailabilitySlotsWorkspace({
         />
       )}
 
-      <Alert variant="info" title="Slot-Based Backend Scheduling">
-        Live backend integration manages individual date and time slots (
+      <Alert variant="info" title="Bookable Consultation Slots">
+        Manage individual consultation slots (
         <code className="rounded bg-sky-100/80 px-1 py-0.5 font-mono text-xs">
           AVAILABLE
         </code>
@@ -345,8 +345,8 @@ export function LiveAvailabilitySlotsWorkspace({
         <code className="rounded bg-sky-100/80 px-1 py-0.5 font-mono text-xs">
           BLOCKED
         </code>
-        ). Recurring weekly schedules, break intervals, date overrides, and
-        full-day leave blocks are not yet supported by the backend API.
+        ) below, or switch to the Weekly Schedule tab to configure recurring
+        hours, breaks, date overrides, leave dates, and auto-generate slots.
       </Alert>
 
       {actionError && (

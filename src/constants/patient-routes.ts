@@ -1,6 +1,7 @@
 export const PATIENT_ROUTES = {
   login: "/patient/login",
   register: "/patient/register",
+  forgotPassword: "/patient/forgot-password",
   dashboard: "/patient/dashboard",
   appointments: "/patient/appointments",
   prescriptions: "/patient/prescriptions",
@@ -19,6 +20,7 @@ export type PatientRoutePath =
 const PATIENT_AUTH_PAGES = new Set<string>([
   PATIENT_ROUTES.login,
   PATIENT_ROUTES.register,
+  PATIENT_ROUTES.forgotPassword,
 ]);
 
 /**
