@@ -240,7 +240,9 @@ def forgot_password(
         db.commit()
 
         reset_path = (
-            "/doctor/forgot-password" if user.role == UserRole.DOCTOR else "/patient/login"
+            "/doctor/forgot-password"
+            if user.role == UserRole.DOCTOR
+            else "/patient/forgot-password"
         )
         reset_url = f"{settings.FRONTEND_URL}{reset_path}?token={raw_token}"
         email_service.send_password_reset(

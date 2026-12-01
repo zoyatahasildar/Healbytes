@@ -390,6 +390,11 @@ def cancel_appointment(
             appt_date=appointment.appointment_date,
             appt_time=appointment.start_time,
             reason=reason,
+            cta_path=(
+                "/doctor/appointments"
+                if other_user.role == UserRole.DOCTOR
+                else "/patient/appointments"
+            ),
         )
 
     return appointment
@@ -494,6 +499,7 @@ def reschedule_appointment(
             appt_date=target_date,
             appt_time=target_time,
             status_label=status_label,
+            cta_path="/patient/appointments",
         )
         email_service.send_appointment_rescheduled(
             to_email=doctor.email,
@@ -502,6 +508,7 @@ def reschedule_appointment(
             appt_date=target_date,
             appt_time=target_time,
             status_label=status_label,
+            cta_path="/doctor/appointments",
         )
 
     return appointment

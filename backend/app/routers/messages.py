@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.dependencies import get_current_user, get_user_from_token
 from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
-from app.database.session import SessionLocal, get_db
+from app.database.session import get_db
 from app.models.appointment import Appointment
 from app.models.message import Message, MessageType
 from app.models.user import User, UserRole
@@ -90,6 +90,26 @@ def _ensure_conversation_access(
     raise NotFoundException("Conversation not found or access denied.")
 
 
+def _has_messaging_relationship(db: Session, user_a_id: int, user_b_id: int) -> bool:
+    appt = (
+        db.query(Appointment.id)
+        .filter(
+            or_(
+                and_(
+                    Appointment.doctor_id == user_a_id,
+                    Appointment.patient_id == user_b_id,
+                ),
+                and_(
+                    Appointment.doctor_id == user_b_id,
+                    Appointment.patient_id == user_a_id,
+                ),
+            )
+        )
+        .first()
+    )
+    return appt is not None
+
+
 def _should_send_message_email(db: Session, receiver_id: int, sender_id: int) -> bool:
     cutoff = datetime.now(timezone.utc) - timedelta(
         minutes=settings.MESSAGE_EMAIL_COOLDOWN_MINUTES
@@ -127,6 +147,10 @@ def send_message(
     )
     if not receiver:
         raise NotFoundException("Receiver not found.")
+    if not _has_messaging_relationship(db, current_user.id, receiver.id):
+        raise ForbiddenException(
+            "Messaging is only permitted between patients and doctors who share an appointment."
+        )
 
     if payload.appointment_id is not None:
         appt = (
@@ -180,6 +204,11 @@ def send_message(
             to_email=receiver.email,
             recipient_name=receiver.full_name,
             sender_name=current_user.full_name,
+            cta_path=(
+                "/doctor/messages"
+                if receiver.role == UserRole.DOCTOR
+                else "/patient/messages"
+            ),
         )
 
     return MessageResponse.model_validate(msg)
@@ -401,8 +430,8 @@ async def websocket_chat(
     websocket: WebSocket,
     conversation_id: str,
     token: str = Query(...),
+    db: Session = Depends(get_db),
 ) -> None:
-    db = SessionLocal()
     try:
         user = get_user_from_token(token, db)
         parsed = _parse_conversation_participants(conversation_id)
@@ -410,9 +439,16 @@ async def websocket_chat(
             await websocket.close(code=1008)
             return
         other_id = parsed[1] if parsed[0] == user.id else parsed[0]
+        other_user = (
+            db.query(User)
+            .filter(User.id == other_id, User.is_active.is_(True))
+            .first()
+        )
+        if not other_user or not _has_messaging_relationship(db, user.id, other_id):
+            await websocket.close(code=1008)
+            return
     except Exception:
         await websocket.close(code=1008)
-        db.close()
         return
 
     await ws_manager.connect(conversation_id, websocket)
@@ -439,6 +475,17 @@ async def websocket_chat(
                 attachment_url=attachment_url,
             )
             db.add(msg)
+            db.flush()
+
+            create_notification(
+                db=db,
+                user_id=other_id,
+                title="New Message",
+                message=f"You have a new message from {user.full_name}.",
+                notification_type="NEW_MESSAGE",
+                related_entity_id=msg.id,
+                related_entity_type="message",
+            )
             db.commit()
             db.refresh(msg)
 
@@ -446,5 +493,3 @@ async def websocket_chat(
             await ws_manager.broadcast(conversation_id, serialized)
     except WebSocketDisconnect:
         ws_manager.disconnect(conversation_id, websocket)
-    finally:
-        db.close()

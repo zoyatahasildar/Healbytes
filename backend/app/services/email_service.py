@@ -95,7 +95,7 @@ class EmailService:
         html_doc = _wrap_html_template(
             "Welcome to HealBytes",
             body,
-            cta_url=f"{settings.FRONTEND_URL}/login",
+            cta_url=f"{settings.FRONTEND_URL}/patient/login",
             cta_label="Go to Patient Portal",
         )
         return self.send_email(to_email, "Welcome to HealBytes", html_doc)
@@ -201,6 +201,7 @@ class EmailService:
         appt_date: date,
         appt_time: time,
         status_label: str,
+        cta_path: str = "/patient/appointments",
     ) -> Dict[str, Any]:
         body = f"""
         <p>Hello <strong>{html.escape(recipient_name)}</strong>,</p>
@@ -213,7 +214,7 @@ class EmailService:
         html_doc = _wrap_html_template(
             "Appointment Reschedule Update",
             body,
-            cta_url=f"{settings.FRONTEND_URL}/appointments",
+            cta_url=f"{settings.FRONTEND_URL}{cta_path}",
             cta_label="View Schedule",
         )
         return self.send_email(to_email, "Appointment Reschedule Update – HealBytes", html_doc)
@@ -226,6 +227,7 @@ class EmailService:
         appt_date: date,
         appt_time: time,
         reason: Optional[str] = None,
+        cta_path: str = "/patient/appointments",
     ) -> Dict[str, Any]:
         reason_block = (
             f"<p><strong>Reason:</strong> {html.escape(reason)}</p>" if reason else ""
@@ -238,13 +240,17 @@ class EmailService:
         html_doc = _wrap_html_template(
             "Appointment Cancelled",
             body,
-            cta_url=f"{settings.FRONTEND_URL}/appointments",
+            cta_url=f"{settings.FRONTEND_URL}{cta_path}",
             cta_label="View Appointments",
         )
         return self.send_email(to_email, "Appointment Cancelled – HealBytes", html_doc)
 
     def send_new_message_notification(
-        self, to_email: str, recipient_name: str, sender_name: str
+        self,
+        to_email: str,
+        recipient_name: str,
+        sender_name: str,
+        cta_path: str = "/patient/messages",
     ) -> Dict[str, Any]:
         body = f"""
         <p>Hello <strong>{html.escape(recipient_name)}</strong>,</p>
@@ -254,7 +260,7 @@ class EmailService:
         html_doc = _wrap_html_template(
             "New Message Received",
             body,
-            cta_url=f"{settings.FRONTEND_URL}/messages",
+            cta_url=f"{settings.FRONTEND_URL}{cta_path}",
             cta_label="Open Messages",
         )
         return self.send_email(to_email, "New Message – HealBytes", html_doc)

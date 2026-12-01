@@ -540,6 +540,7 @@ def get_my_prescriptions(
 def get_doctor_prescriptions(
     status_filter: Optional[str] = Query(default=None, alias="status"),
     search: Optional[str] = Query(default=None),
+    patient_id: Optional[int] = Query(default=None),
     sort: Optional[str] = Query(default="newest"),
     current_user: User = Depends(require_doctor),
     db: Session = Depends(get_db),
@@ -552,6 +553,8 @@ def get_doctor_prescriptions(
         )
         .filter(Prescription.doctor_id == current_user.id)
     )
+    if patient_id is not None:
+        query = query.filter(Prescription.patient_id == patient_id)
     if status_filter and status_filter.lower() != "all":
         query = query.filter(Prescription.status == status_filter.upper())
 

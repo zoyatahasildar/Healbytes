@@ -1,7 +1,7 @@
 from typing import List
 
 from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.dependencies import get_current_user, require_patient
 from app.core.exceptions import ForbiddenException, NotFoundException
@@ -9,7 +9,7 @@ from app.database.session import get_db
 from app.models.appointment import Appointment
 from app.models.medical_record import MedicalRecord
 from app.models.patient_profile import PatientProfile
-from app.models.prescription import Prescription
+from app.models.prescription import Prescription, PrescriptionStatus
 from app.models.user import User, UserRole
 from app.schemas.appointment import AppointmentParticipant, AppointmentResponse
 from app.schemas.file import MedicalRecordResponse
@@ -162,13 +162,21 @@ def get_my_prescriptions(
 ) -> List[PrescriptionResponse]:
     prescriptions = (
         db.query(Prescription)
-        .filter(Prescription.patient_id == current_user.id)
+        .options(
+            joinedload(Prescription.doctor).joinedload(User.doctor_profile),
+            joinedload(Prescription.patient),
+        )
+        .filter(
+            Prescription.patient_id == current_user.id,
+            Prescription.status != PrescriptionStatus.DRAFT.value,
+        )
         .order_by(Prescription.created_at.desc())
         .all()
     )
     results = []
     for p in prescriptions:
         item = PrescriptionResponse.model_validate(p)
+        item.patient_name = p.patient.full_name if p.patient else None
         if p.doctor and p.doctor.doctor_profile:
             item.doctor = PrescriptionDoctorInfo(
                 id=p.doctor.id,

@@ -643,8 +643,27 @@ def test_doctor_patients_consultations_and_prescription_lifecycle(client: TestCl
     rx_id = draft_resp.json()["id"]
     assert draft_resp.json()["status"] == "DRAFT"
 
-    # Patient cannot read draft
+    # Patient cannot read draft (neither via /prescriptions/{id} nor /patients/me/prescriptions)
     assert client.get(f"/api/v1/prescriptions/{rx_id}", headers=p_headers).status_code == 403
+    my_rx_before_issue = client.get("/api/v1/patients/me/prescriptions", headers=p_headers)
+    assert my_rx_before_issue.status_code == 200
+    assert all(item["id"] != rx_id for item in my_rx_before_issue.json())
+
+    # Doctor prescription filter by patient_id
+    doc_rx_filtered = client.get(
+        "/api/v1/doctors/me/prescriptions",
+        params={"patient_id": pt_id},
+        headers=d_headers,
+    )
+    assert doc_rx_filtered.status_code == 200
+    assert len(doc_rx_filtered.json()) == 1
+    doc_rx_other = client.get(
+        "/api/v1/doctors/me/prescriptions",
+        params={"patient_id": p_other["user"]["id"]},
+        headers=d_headers,
+    )
+    assert doc_rx_other.status_code == 200
+    assert doc_rx_other.json() == []
 
     upd_draft = client.put(
         f"/api/v1/prescriptions/{rx_id}",
@@ -692,6 +711,35 @@ def test_doctor_patients_consultations_and_prescription_lifecycle(client: TestCl
     contacts = client.get("/api/v1/messages/contacts", headers=d_headers)
     assert contacts.status_code == 200
     assert len(contacts.json()) == 1
+
+    # Unlinked patient cannot message doctor
+    unlinked_msg = client.post(
+        "/api/v1/messages",
+        headers=_auth_header(p_other["access_token"]),
+        json={"receiver_id": d_data["user"]["id"], "content": "Hello stranger"},
+    )
+    assert unlinked_msg.status_code == 403
+
+    # Linked patient can send REST and WebSocket messages
+    conv_id = contacts.json()[0]["conversation_id"]
+    sent_rest = client.post(
+        "/api/v1/messages",
+        headers=p_headers,
+        json={
+            "receiver_id": d_data["user"]["id"],
+            "content": "Checking in before visit",
+            "appointment_id": appt_id,
+        },
+    )
+    assert sent_rest.status_code == 201
+
+    with client.websocket_connect(
+        f"/api/v1/ws/chat/{conv_id}?token={d_data['access_token']}"
+    ) as ws:
+        ws.send_json({"content": "See you at 11 AM!", "appointment_id": appt_id})
+        ws_msg = ws.receive_json()
+        assert ws_msg["content"] == "See you at 11 AM!"
+        assert ws_msg["conversation_id"] == conv_id
 
 
 def test_password_change_and_reset_flow(client: TestClient, db_session):
