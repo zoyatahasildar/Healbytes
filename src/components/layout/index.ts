@@ -4,4 +4,7 @@ export * from "./DoctorRouteLayout";
 export * from "./DoctorShell";
 export * from "./Header";
 export * from "./PageHeader";
+export * from "./PatientHeader";
+export * from "./PatientShell";
+export * from "./PatientSidebar";
 export * from "./Sidebar";

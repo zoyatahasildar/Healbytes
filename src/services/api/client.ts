@@ -62,6 +62,10 @@ async function runSingleFlightRefresh(): Promise<string | null> {
   return inFlightRefreshPromise;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function normalizeValidationDetails(
   rawDetails: unknown
 ): Record<string, string[]> | undefined {
@@ -86,8 +90,17 @@ function normalizeValidationDetails(
     return Object.keys(mapped).length > 0 ? mapped : undefined;
   }
 
-  if (typeof rawDetails === "object") {
-    return rawDetails as Record<string, string[]>;
+  if (isRecord(rawDetails)) {
+    const mapped: Record<string, string[]> = {};
+    for (const [key, value] of Object.entries(rawDetails)) {
+      if (
+        Array.isArray(value) &&
+        value.every((entry): entry is string => typeof entry === "string")
+      ) {
+        mapped[key] = value;
+      }
+    }
+    return Object.keys(mapped).length > 0 ? mapped : undefined;
   }
 
   return undefined;
@@ -98,12 +111,10 @@ function normalizeErrorPayload(
   statusCode: number,
   statusText: string
 ): ApiErrorPayload {
-  if (payload && typeof payload === "object") {
-    const record = payload as Record<string, unknown>;
-
+  if (isRecord(payload)) {
     // HealBytes FastAPI error envelope: { success: false, error: { code, message, details } }
-    if (record.error && typeof record.error === "object") {
-      const errObj = record.error as Record<string, unknown>;
+    if (isRecord(payload.error)) {
+      const errObj = payload.error;
       const code =
         typeof errObj.code === "string" ? errObj.code : `HTTP_${statusCode}`;
       const details = normalizeValidationDetails(errObj.details);
@@ -128,22 +139,25 @@ function normalizeErrorPayload(
     }
 
     // Standard FastAPI HTTPException fallback: { detail: string }
-    if (typeof record.detail === "string" && record.detail.trim()) {
+    if (typeof payload.detail === "string" && payload.detail.trim()) {
       return {
-        message: record.detail.trim(),
+        message: payload.detail.trim(),
         code: `HTTP_${statusCode}`,
         statusCode,
       };
     }
 
-    // Mock / legacy shape: { message, code?, details? }
-    if (typeof record.message === "string" && record.message.trim()) {
+    // Mock / legacy shape: { message, code?, statusCode?, details? }
+    if (typeof payload.message === "string" && payload.message.trim()) {
       return {
-        message: record.message.trim(),
+        message: payload.message.trim(),
         code:
-          typeof record.code === "string" ? record.code : `HTTP_${statusCode}`,
-        statusCode,
-        details: normalizeValidationDetails(record.details),
+          typeof payload.code === "string" ? payload.code : `HTTP_${statusCode}`,
+        statusCode:
+          typeof payload.statusCode === "number"
+            ? payload.statusCode
+            : statusCode,
+        details: normalizeValidationDetails(payload.details),
       };
     }
   }

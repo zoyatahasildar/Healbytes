@@ -5,3 +5,7 @@ export * from "./doctor-appointments.types";
 export * from "./doctor-availability.types";
 export * from "./doctor-patients.types";
 export * from "./doctor-prescriptions.types";
+export * from "./patient-appointments.types";
+export * from "./patient-auth";
+export * from "./patient-dashboard.types";
+export * from "./patient-doctors.types";
