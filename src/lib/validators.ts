@@ -223,8 +223,13 @@ export interface DoctorProfileUpdateFormValues {
 
 export type DoctorProfileUpdateField = keyof DoctorProfileUpdateFormValues;
 
+export interface DoctorProfileUpdateValidationOptions {
+  requireLicenseNumber?: boolean;
+}
+
 export function validateDoctorProfileUpdateForm(
-  values: DoctorProfileUpdateFormValues
+  values: DoctorProfileUpdateFormValues,
+  options?: DoctorProfileUpdateValidationOptions
 ): ValidationErrors<DoctorProfileUpdateField> {
   const errors: ValidationErrors<DoctorProfileUpdateField> = {};
 
@@ -238,6 +243,20 @@ export function validateDoctorProfileUpdateForm(
     errors.phoneNumber = "Phone number is required.";
   } else if (!isValidPhoneNumber(values.phoneNumber)) {
     errors.phoneNumber = "Enter a valid phone number (10 to 15 digits).";
+  }
+
+  const requireLicense = options?.requireLicenseNumber ?? true;
+  if (!requireLicense) {
+    return {
+      ...errors,
+      ...validateClinicalFields({
+        specialization: values.specialization,
+        qualifications: values.qualifications,
+        yearsOfExperience: values.yearsOfExperience,
+        consultationFee: values.consultationFee,
+        bio: values.bio,
+      }),
+    };
   }
 
   return {

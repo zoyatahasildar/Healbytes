@@ -32,5 +32,7 @@ export interface DoctorAuthAdapter {
 
   getCurrentDoctor(token?: string): Promise<ApiResponse<DoctorProfile>>;
 
+  refreshSession?(refreshToken: string): Promise<ApiResponse<DoctorAuthSession>>;
+
   logout(token?: string): Promise<ApiResponse<null>>;
 }

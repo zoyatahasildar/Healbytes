@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { DOCTOR_ROUTES, MEDICAL_SPECIALIZATIONS } from "@/constants";
 import { useAuth } from "@/hooks";
+import { env } from "@/lib/env";
 import {
   validateDoctorProfileUpdateForm,
   type DoctorProfileUpdateField,
@@ -91,12 +92,61 @@ export function DoctorProfileWorkspace() {
     [savedProfile]
   );
 
+  const specializationOptions = React.useMemo(() => {
+    const current = values.specialization.trim();
+    if (
+      !current ||
+      MEDICAL_SPECIALIZATIONS.some((opt) => opt.value === current)
+    ) {
+      return MEDICAL_SPECIALIZATIONS;
+    }
+    return [{ label: current, value: current }, ...MEDICAL_SPECIALIZATIONS];
+  }, [values.specialization]);
+
   const isDirty = React.useMemo(() => {
-    if (isAvailable !== Boolean(savedProfile?.isAvailable)) return true;
-    return (
+    if (env.useMockAuth && isAvailable !== Boolean(savedProfile?.isAvailable)) {
+      return true;
+    }
+    const editableFields = (
       Object.keys(baselineValues) as DoctorProfileUpdateField[]
-    ).some((key) => values[key] !== baselineValues[key]);
+    ).filter(
+      (key) =>
+        env.useMockAuth ||
+        (key !== "licenseNumber" && key !== "hospitalAffiliation")
+    );
+    return editableFields.some((key) => values[key] !== baselineValues[key]);
   }, [baselineValues, isAvailable, savedProfile?.isAvailable, values]);
+
+  const hasLoadedProfileRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!token || hasLoadedProfileRef.current) return;
+    hasLoadedProfileRef.current = true;
+    let active = true;
+
+    async function loadProfile() {
+      try {
+        const response = await doctorProfileService.getProfile(token ?? undefined);
+        if (!active) return;
+        setSavedProfile(response.data);
+        setValues(toFormValues(response.data));
+        setIsAvailable(response.data.isAvailable);
+        syncDoctorProfile(response.data);
+      } catch (error) {
+        if (!active) return;
+        setFormError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load your doctor profile right now."
+        );
+      }
+    }
+
+    loadProfile();
+    return () => {
+      active = false;
+    };
+  }, [syncDoctorProfile, token]);
 
   const updateField = <K extends DoctorProfileUpdateField>(
     field: K,
@@ -153,7 +203,9 @@ export function DoctorProfileWorkspace() {
     setFormError(null);
     setSuccessMessage(null);
 
-    const errors = validateDoctorProfileUpdateForm(values);
+    const errors = validateDoctorProfileUpdateForm(values, {
+      requireLicenseNumber: env.useMockAuth,
+    });
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
@@ -237,21 +289,35 @@ export function DoctorProfileWorkspace() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Badge variant={isAvailable ? "teal" : "neutral"} dot>
-              {isAvailable ? "Accepting Consultations" : "Availability Paused"}
-            </Badge>
-            <Button
-              type="button"
-              variant={isAvailable ? "outline" : "secondary"}
-              size="sm"
-              isLoading={isTogglingAvailability}
-              disabled={isSaving}
-              onClick={handleToggleAvailability}
-            >
-              {isAvailable ? "Pause Availability" : "Go Online"}
-            </Button>
-          </div>
+          {env.useMockAuth ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Badge variant={isAvailable ? "teal" : "neutral"} dot>
+                {isAvailable ? "Accepting Consultations" : "Availability Paused"}
+              </Badge>
+              <Button
+                type="button"
+                variant={isAvailable ? "outline" : "secondary"}
+                size="sm"
+                isLoading={isTogglingAvailability}
+                disabled={isSaving}
+                onClick={handleToggleAvailability}
+              >
+                {isAvailable ? "Pause Availability" : "Go Online"}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Badge variant={isAvailable ? "teal" : "neutral"} dot>
+                {isAvailable ? "Upcoming Slots Open" : "No Upcoming Slots"}
+              </Badge>
+              <Link
+                href={DOCTOR_ROUTES.availability}
+                className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              >
+                Manage Availability
+              </Link>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -339,7 +405,7 @@ export function DoctorProfileWorkspace() {
                     updateField("specialization", e.target.value)
                   }
                   placeholder="Select specialization"
-                  options={MEDICAL_SPECIALIZATIONS}
+                  options={specializationOptions}
                   error={fieldErrors.specialization}
                   disabled={isSaving}
                   required
@@ -364,11 +430,20 @@ export function DoctorProfileWorkspace() {
                   name="licenseNumber"
                   value={values.licenseNumber}
                   onChange={(e) => updateField("licenseNumber", e.target.value)}
-                  placeholder="e.g., HB-MD-48210"
+                  placeholder={
+                    env.useMockAuth
+                      ? "e.g., HB-MD-48210"
+                      : "Not supported by backend"
+                  }
+                  hint={
+                    env.useMockAuth
+                      ? undefined
+                      : "Not persisted by the current backend profile API."
+                  }
                   leftAddon={<FileBadge2 className="h-4 w-4" />}
                   error={fieldErrors.licenseNumber}
-                  disabled={isSaving}
-                  required
+                  disabled={isSaving || !env.useMockAuth}
+                  required={env.useMockAuth}
                 />
 
                 <Input
@@ -378,10 +453,19 @@ export function DoctorProfileWorkspace() {
                   onChange={(e) =>
                     updateField("hospitalAffiliation", e.target.value)
                   }
-                  placeholder="Optional primary hospital or clinic"
+                  placeholder={
+                    env.useMockAuth
+                      ? "Optional primary hospital or clinic"
+                      : "Not supported by backend"
+                  }
+                  hint={
+                    env.useMockAuth
+                      ? undefined
+                      : "Not persisted by the current backend profile API."
+                  }
                   leftAddon={<Building2 className="h-4 w-4" />}
                   error={fieldErrors.hospitalAffiliation}
-                  disabled={isSaving}
+                  disabled={isSaving || !env.useMockAuth}
                 />
 
                 <Input

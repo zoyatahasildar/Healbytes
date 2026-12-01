@@ -1,5 +1,7 @@
 import type { DoctorProfile } from "./doctor";
 
+export type BackendUserRole = "DOCTOR" | "PATIENT";
+
 export interface DoctorLoginRequest {
   email: string;
   password: string;
@@ -35,6 +37,9 @@ export interface DoctorProfileSetupRequest {
 
 export interface DoctorAuthSession {
   accessToken: string;
+  refreshToken?: string;
+  expiresAt?: number;
+  role?: BackendUserRole;
   doctor: DoctorProfile;
   requiresProfileSetup: boolean;
 }

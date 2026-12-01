@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { env } from "@/lib/env";
 import { doctorAuthService } from "@/services";
+import { configureApiAuthHandlers } from "@/services/api/client";
 import type {
   DoctorAuthSession,
   DoctorLoginRequest,
@@ -13,6 +15,7 @@ import type {
 } from "@/types";
 
 const SESSION_STORAGE_KEY = "healbytes_doctor_auth_session_v1";
+const REFRESH_LEEWAY_MS = 30_000;
 
 interface StoredAuthPayload {
   session: DoctorAuthSession;
@@ -90,37 +93,115 @@ export const AuthContext = React.createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = React.useState<DoctorAuthSession | null>(null);
-  const [rememberMe, setRememberMe] = React.useState(true);
   const [isLoading, setIsLoading] = React.useState(true);
+
+  const sessionRef = React.useRef<DoctorAuthSession | null>(null);
+  const rememberMeRef = React.useRef<boolean>(true);
+
+  const clearAuthState = React.useCallback(() => {
+    sessionRef.current = null;
+    persistSession(null, false);
+    setSession(null);
+  }, []);
+
+  const applyAuthSession = React.useCallback(
+    (nextSession: DoctorAuthSession, nextRemember: boolean) => {
+      sessionRef.current = nextSession;
+      rememberMeRef.current = nextRemember;
+      setSession(nextSession);
+      persistSession(nextSession, nextRemember);
+    },
+    []
+  );
+
+  const refreshAccessToken = React.useCallback(async (): Promise<
+    string | null
+  > => {
+    if (env.useMockAuth || !doctorAuthService.refreshSession) {
+      return null;
+    }
+
+    const stored = readStoredSession();
+    const currentRefreshToken =
+      sessionRef.current?.refreshToken ?? stored?.session.refreshToken;
+    if (!currentRefreshToken) {
+      return null;
+    }
+
+    const refreshed = await doctorAuthService.refreshSession(
+      currentRefreshToken
+    );
+    const activeRemember =
+      sessionRef.current !== null
+        ? rememberMeRef.current
+        : (stored?.rememberMe ?? true);
+
+    applyAuthSession(refreshed.data, activeRemember);
+    return refreshed.data.accessToken;
+  }, [applyAuthSession]);
+
+  React.useEffect(() => {
+    configureApiAuthHandlers({
+      getAccessToken: () => sessionRef.current?.accessToken ?? null,
+      refreshAccessToken,
+      onAuthFailure: clearAuthState,
+    });
+
+    return () => {
+      configureApiAuthHandlers({});
+    };
+  }, [clearAuthState, refreshAccessToken]);
 
   React.useEffect(() => {
     let active = true;
 
     async function hydrateSession() {
       const stored = readStoredSession();
-      if (!stored) {
+      if (!stored || !stored.session?.accessToken) {
+        clearAuthState();
         if (active) setIsLoading(false);
         return;
       }
 
+      sessionRef.current = stored.session;
+      rememberMeRef.current = stored.rememberMe;
+
       try {
+        let activeSession = stored.session;
+        const isExpiringSoon =
+          typeof activeSession.expiresAt === "number" &&
+          activeSession.expiresAt - Date.now() <= REFRESH_LEEWAY_MS;
+
+        if (
+          !env.useMockAuth &&
+          isExpiringSoon &&
+          activeSession.refreshToken &&
+          doctorAuthService.refreshSession
+        ) {
+          const refreshed = await doctorAuthService.refreshSession(
+            activeSession.refreshToken
+          );
+          if (!active) return;
+          activeSession = refreshed.data;
+          sessionRef.current = activeSession;
+        }
+
         const response = await doctorAuthService.getCurrentDoctor(
-          stored.session.accessToken
+          activeSession.accessToken
         );
         if (!active) return;
 
+        const latestSession = sessionRef.current ?? activeSession;
         const hydrated: DoctorAuthSession = {
-          accessToken: stored.session.accessToken,
+          ...latestSession,
+          accessToken: latestSession.accessToken,
           doctor: response.data,
           requiresProfileSetup: !response.data.isProfileComplete,
         };
-        setSession(hydrated);
-        setRememberMe(stored.rememberMe);
-        persistSession(hydrated, stored.rememberMe);
+        applyAuthSession(hydrated, stored.rememberMe);
       } catch {
         if (!active) return;
-        persistSession(null, false);
-        setSession(null);
+        clearAuthState();
       } finally {
         if (active) setIsLoading(false);
       }
@@ -131,24 +212,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyAuthSession, clearAuthState]);
 
-  const login = React.useCallback(async (payload: DoctorLoginRequest) => {
-    const response = await doctorAuthService.login(payload);
-    const nextRemember = Boolean(payload.rememberMe);
-    setSession(response.data);
-    setRememberMe(nextRemember);
-    persistSession(response.data, nextRemember);
-    return response.data;
-  }, []);
+  const login = React.useCallback(
+    async (payload: DoctorLoginRequest) => {
+      const response = await doctorAuthService.login(payload);
+      const nextRemember = Boolean(payload.rememberMe);
+      applyAuthSession(response.data, nextRemember);
+      return response.data;
+    },
+    [applyAuthSession]
+  );
 
-  const register = React.useCallback(async (payload: DoctorRegisterRequest) => {
-    const response = await doctorAuthService.register(payload);
-    setSession(response.data);
-    setRememberMe(true);
-    persistSession(response.data, true);
-    return response.data;
-  }, []);
+  const register = React.useCallback(
+    async (payload: DoctorRegisterRequest) => {
+      const response = await doctorAuthService.register(payload);
+      applyAuthSession(response.data, true);
+      return response.data;
+    },
+    [applyAuthSession]
+  );
 
   const forgotPassword = React.useCallback(
     async (payload: ForgotPasswordRequest) => {
@@ -162,49 +245,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (payload: DoctorProfileSetupRequest) => {
       const response = await doctorAuthService.completeProfileSetup(
         payload,
-        session?.accessToken
+        sessionRef.current?.accessToken ?? session?.accessToken
       );
 
       setSession((prev) => {
-        if (!prev) return prev;
+        const base = sessionRef.current ?? prev;
+        if (!base) return prev;
         const updated: DoctorAuthSession = {
-          ...prev,
+          ...base,
           doctor: response.data,
           requiresProfileSetup: !response.data.isProfileComplete,
         };
-        persistSession(updated, rememberMe);
+        sessionRef.current = updated;
+        persistSession(updated, rememberMeRef.current);
         return updated;
       });
 
       return response.data;
     },
-    [rememberMe, session?.accessToken]
+    [session?.accessToken]
   );
 
-  const syncDoctorProfile = React.useCallback(
-    (profile: DoctorProfile) => {
-      setSession((prev) => {
-        if (!prev) return prev;
-        const updated: DoctorAuthSession = {
-          ...prev,
-          doctor: profile,
-          requiresProfileSetup: !profile.isProfileComplete,
-        };
-        persistSession(updated, rememberMe);
-        return updated;
-      });
-    },
-    [rememberMe]
-  );
+  const syncDoctorProfile = React.useCallback((profile: DoctorProfile) => {
+    setSession((prev) => {
+      const base = sessionRef.current ?? prev;
+      if (!base) return prev;
+      const updated: DoctorAuthSession = {
+        ...base,
+        doctor: profile,
+        requiresProfileSetup: !profile.isProfileComplete,
+      };
+      sessionRef.current = updated;
+      persistSession(updated, rememberMeRef.current);
+      return updated;
+    });
+  }, []);
 
   const logout = React.useCallback(async () => {
+    const activeToken = sessionRef.current?.accessToken ?? session?.accessToken;
     try {
-      await doctorAuthService.logout(session?.accessToken);
+      await doctorAuthService.logout(activeToken);
+    } catch {
+      // Always clear local session even if the backend is unreachable or token expired.
     } finally {
-      persistSession(null, false);
-      setSession(null);
+      clearAuthState();
     }
-  }, [session?.accessToken]);
+  }, [clearAuthState, session?.accessToken]);
 
   const value = React.useMemo<AuthContextValue>(
     () => ({

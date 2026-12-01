@@ -19,6 +19,140 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   params?: Record<string, string | number | boolean | undefined>;
   token?: string;
+  skipAuthRefresh?: boolean;
+}
+
+export interface ApiAuthHandlers {
+  getAccessToken?: () => string | null;
+  refreshAccessToken?: () => Promise<string | null>;
+  onAuthFailure?: () => void;
+}
+
+interface BackendValidationDetail {
+  field?: unknown;
+  message?: unknown;
+  type?: unknown;
+}
+
+let authHandlers: ApiAuthHandlers = {};
+let inFlightRefreshPromise: Promise<string | null> | null = null;
+
+/**
+ * Registers token lookup, single-flight refresh, and failure cleanup callbacks
+ * from AuthProvider without duplicating HTTP clients.
+ */
+export function configureApiAuthHandlers(handlers: ApiAuthHandlers): void {
+  authHandlers = handlers;
+}
+
+export function getConfiguredAccessToken(): string | null {
+  return authHandlers.getAccessToken?.() ?? null;
+}
+
+async function runSingleFlightRefresh(): Promise<string | null> {
+  const refreshFn = authHandlers.refreshAccessToken;
+  if (!refreshFn) return null;
+
+  if (!inFlightRefreshPromise) {
+    inFlightRefreshPromise = refreshFn().finally(() => {
+      inFlightRefreshPromise = null;
+    });
+  }
+
+  return inFlightRefreshPromise;
+}
+
+function normalizeValidationDetails(
+  rawDetails: unknown
+): Record<string, string[]> | undefined {
+  if (!rawDetails) return undefined;
+
+  if (Array.isArray(rawDetails)) {
+    const mapped: Record<string, string[]> = {};
+    for (const item of rawDetails as BackendValidationDetail[]) {
+      const rawField =
+        typeof item?.field === "string" && item.field.trim()
+          ? item.field.trim().replace(/^body\./, "")
+          : "general";
+      const rawMsg =
+        typeof item?.message === "string" && item.message.trim()
+          ? item.message.trim().replace(/^Value error,\s*/i, "")
+          : "Invalid value.";
+      if (!mapped[rawField]) {
+        mapped[rawField] = [];
+      }
+      mapped[rawField].push(rawMsg);
+    }
+    return Object.keys(mapped).length > 0 ? mapped : undefined;
+  }
+
+  if (typeof rawDetails === "object") {
+    return rawDetails as Record<string, string[]>;
+  }
+
+  return undefined;
+}
+
+function normalizeErrorPayload(
+  payload: unknown,
+  statusCode: number,
+  statusText: string
+): ApiErrorPayload {
+  if (payload && typeof payload === "object") {
+    const record = payload as Record<string, unknown>;
+
+    // HealBytes FastAPI error envelope: { success: false, error: { code, message, details } }
+    if (record.error && typeof record.error === "object") {
+      const errObj = record.error as Record<string, unknown>;
+      const code =
+        typeof errObj.code === "string" ? errObj.code : `HTTP_${statusCode}`;
+      const details = normalizeValidationDetails(errObj.details);
+      let message =
+        typeof errObj.message === "string" && errObj.message.trim()
+          ? errObj.message.trim()
+          : statusText || "Unexpected API request error";
+
+      if (code === "VALIDATION_ERROR" && details) {
+        const firstDetail = Object.values(details)[0]?.[0];
+        if (firstDetail) {
+          message = firstDetail;
+        }
+      }
+
+      return {
+        message,
+        code,
+        statusCode,
+        details,
+      };
+    }
+
+    // Standard FastAPI HTTPException fallback: { detail: string }
+    if (typeof record.detail === "string" && record.detail.trim()) {
+      return {
+        message: record.detail.trim(),
+        code: `HTTP_${statusCode}`,
+        statusCode,
+      };
+    }
+
+    // Mock / legacy shape: { message, code?, details? }
+    if (typeof record.message === "string" && record.message.trim()) {
+      return {
+        message: record.message.trim(),
+        code:
+          typeof record.code === "string" ? record.code : `HTTP_${statusCode}`,
+        statusCode,
+        details: normalizeValidationDetails(record.details),
+      };
+    }
+  }
+
+  return {
+    message: statusText || "Unexpected API request error",
+    code: `HTTP_${statusCode}`,
+    statusCode,
+  };
 }
 
 function buildUrl(
@@ -45,7 +179,7 @@ async function request<T>(
   endpoint: string,
   options: RequestOptions = {}
 ): Promise<T> {
-  const { body, params, token, headers, ...rest } = options;
+  const { body, params, token, skipAuthRefresh, headers, ...rest } = options;
 
   const requestHeaders = new Headers(headers);
   if (body !== undefined && !(body instanceof FormData)) {
@@ -55,28 +189,74 @@ async function request<T>(
     requestHeaders.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(buildUrl(endpoint, params), {
-    method,
-    headers: requestHeaders,
-    credentials: "include",
-    body:
-      body === undefined
-        ? undefined
-        : body instanceof FormData
-          ? body
-          : JSON.stringify(body),
-    ...rest,
-  });
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(endpoint, params), {
+      method,
+      headers: requestHeaders,
+      credentials: "include",
+      body:
+        body === undefined
+          ? undefined
+          : body instanceof FormData
+            ? body
+            : JSON.stringify(body),
+      ...rest,
+    });
+  } catch {
+    throw new ApiClientError(
+      {
+        message:
+          "Unable to connect to the HealBytes server. Please check that the backend is running and try again.",
+        code: "NETWORK_ERROR",
+        statusCode: 0,
+      },
+      0
+    );
+  }
+
+  if (
+    response.status === 401 &&
+    token &&
+    !skipAuthRefresh &&
+    authHandlers.refreshAccessToken
+  ) {
+    let nextToken: string | null = null;
+    try {
+      nextToken = await runSingleFlightRefresh();
+    } catch {
+      nextToken = null;
+    }
+
+    if (nextToken) {
+      return request<T>(method, endpoint, {
+        ...options,
+        token: nextToken,
+        skipAuthRefresh: true,
+      });
+    }
+
+    authHandlers.onAuthFailure?.();
+  }
 
   const isJson = response.headers
     .get("content-type")
     ?.includes("application/json");
-  const payload = isJson ? await response.json() : null;
+  let payload: unknown = null;
+  if (isJson) {
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+  }
 
   if (!response.ok) {
-    const errorPayload: ApiErrorPayload = payload?.message
-      ? payload
-      : { message: response.statusText || "Unexpected API request error" };
+    const errorPayload = normalizeErrorPayload(
+      payload,
+      response.status,
+      response.statusText
+    );
     throw new ApiClientError(errorPayload, response.status);
   }
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Mail } from "lucide-react";
 import { DOCTOR_ROUTES } from "@/constants";
 import { useAuth } from "@/hooks";
+import { env } from "@/lib/env";
 import {
   validateForgotPasswordForm,
   type ValidationErrors,
@@ -83,6 +84,14 @@ export function ForgotPasswordForm() {
 
   return (
     <Form onSubmit={handleSubmit} noValidate>
+      {!env.useMockAuth && (
+        <Alert variant="warning" title="Password reset not yet available">
+          Self-service password reset is not connected to a backend endpoint
+          yet. Please contact your HealBytes administrator if you need account
+          recovery.
+        </Alert>
+      )}
+
       {formError && (
         <Alert variant="error" title="Request failed">
           {formError}
