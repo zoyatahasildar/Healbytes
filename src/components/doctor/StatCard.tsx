@@ -18,12 +18,15 @@ export function StatCard({
   accent = "blue",
 }: StatCardProps) {
   return (
-    <Card padding="md" className="flex items-start justify-between gap-4">
+    <Card
+      padding="md"
+      className="hb-interactive-card flex items-start justify-between gap-4 border-slate-200/85 bg-gradient-to-br from-white via-white to-slate-50/70 hover:border-sky-200"
+    >
       <div className="min-w-0 space-y-1">
-        <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+        <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
           {label}
         </p>
-        <p className="text-2xl font-semibold tracking-tight text-slate-900">
+        <p className="text-2xl font-bold tracking-tight text-slate-900">
           {value}
         </p>
         {helperText && (
@@ -33,10 +36,10 @@ export function StatCard({
 
       <div
         className={cn(
-          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border",
+          "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border shadow-2xs",
           accent === "teal"
-            ? "border-teal-100 bg-teal-50 text-teal-600"
-            : "border-sky-100 bg-sky-50 text-sky-600"
+            ? "border-teal-100 bg-gradient-to-br from-teal-50 to-emerald-50/70 text-teal-600"
+            : "border-sky-100 bg-gradient-to-br from-sky-50 to-cyan-50/70 text-sky-600"
         )}
       >
         <Icon className="h-5 w-5" aria-hidden="true" />

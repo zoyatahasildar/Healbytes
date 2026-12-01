@@ -117,7 +117,7 @@ export function DoctorDirectoryCard({
     : [];
 
   return (
-    <Card className="flex h-full flex-col justify-between transition-shadow duration-150 hover:shadow-md">
+    <Card className="hb-interactive-card flex h-full flex-col justify-between border-slate-200/85 bg-white hover:border-sky-200">
       <CardContent className="flex h-full flex-col justify-between gap-4 p-5">
         <div className="space-y-4">
           {/* Header: Avatar, Name, Specialization, Verification */}

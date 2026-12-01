@@ -16,6 +16,7 @@ import type {
   PatientDashboardSnapshot,
 } from "@/types";
 import { PageHeader } from "@/components/layout";
+import { ClinicalBreakdownCard } from "@/components/shared/ClinicalChartCard";
 import { Alert, Badge, Button, Card, CardContent } from "@/components/ui";
 import {
   NotificationsCard,
@@ -883,6 +884,68 @@ export function PatientDashboardWorkspace() {
         isLoading={isInitialLoading}
         referenceNow={clientNow}
       />
+
+      {!isInitialLoading && snapshot && (
+        <ClinicalBreakdownCard
+          title="Personal Care Summary"
+          description="Unified overview of your booked appointments, clinical documents, prescriptions, and alerts."
+          totalLabel="Care Items Tracked"
+          totalValue={
+            (snapshot.appointments.status === "fulfilled"
+              ? snapshot.appointments.data.length
+              : 0) +
+            (snapshot.medicalRecords.status === "fulfilled"
+              ? snapshot.medicalRecords.data.length
+              : 0) +
+            (snapshot.prescriptions.status === "fulfilled"
+              ? snapshot.prescriptions.data.length
+              : 0)
+          }
+          badge={
+            <Badge variant="primary" dot>
+              Health Record Mix
+            </Badge>
+          }
+          items={[
+            {
+              label: "Appointments",
+              value:
+                snapshot.appointments.status === "fulfilled"
+                  ? snapshot.appointments.data.length
+                  : 0,
+              tone: "sky",
+              sublabel: "Total consultations",
+            },
+            {
+              label: "Medical Records",
+              value:
+                snapshot.medicalRecords.status === "fulfilled"
+                  ? snapshot.medicalRecords.data.length
+                  : 0,
+              tone: "teal",
+              sublabel: "Uploaded documents",
+            },
+            {
+              label: "Prescriptions",
+              value:
+                snapshot.prescriptions.status === "fulfilled"
+                  ? snapshot.prescriptions.data.length
+                  : 0,
+              tone: "amber",
+              sublabel: "Issued medications",
+            },
+            {
+              label: "Notifications",
+              value:
+                snapshot.notifications.status === "fulfilled"
+                  ? snapshot.notifications.data.length
+                  : 0,
+              tone: "slate",
+              sublabel: "Recent portal updates",
+            },
+          ]}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-6 xl:col-span-8">

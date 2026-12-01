@@ -52,6 +52,56 @@
   }
 }
 
+.hb-glass {
+  background-color: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.hb-glass-card {
+  background-color: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.hb-clinical-mesh {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(at 8% 12%, rgba(14, 165, 233, 0.12) 0px, transparent 48%),
+    radial-gradient(at 92% 8%, rgba(20, 184, 166, 0.11) 0px, transparent 45%),
+    radial-gradient(at 52% 94%, rgba(56, 189, 248, 0.08) 0px, transparent 52%);
+}
+
+.hb-surface-grid {
+  background-image:
+    radial-gradient(rgba(148, 163, 184, 0.18) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.hb-interactive-card {
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease,
+    border-color 200ms ease;
+}
+
+@media (hover: hover) {
+  .hb-interactive-card:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 12px 28px -10px rgba(2, 132, 199, 0.12),
+      0 4px 12px -4px rgba(15, 23, 42, 0.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hb-interactive-card,
+  .hb-interactive-card:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
 @media print {
   aside,
   header,

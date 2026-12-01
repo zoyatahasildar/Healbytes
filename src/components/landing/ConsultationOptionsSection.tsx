@@ -82,7 +82,38 @@ export function ConsultationOptionsSection() {
           </Link>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="mt-10 overflow-hidden rounded-3xl border border-slate-200/85 bg-white shadow-[0_12px_32px_-12px_rgba(15,23,42,0.08)]">
+          <div className="grid items-center lg:grid-cols-12">
+            <div className="relative h-64 w-full bg-slate-100 lg:col-span-5 lg:h-full lg:min-h-[260px]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/virtual-care.jpg"
+                alt="Clinician conducting an online medical consultation from a bright clinic workspace"
+                width={960}
+                height={720}
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover object-center"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-slate-900/25 via-transparent to-transparent" />
+            </div>
+            <div className="p-6 sm:p-8 lg:col-span-7">
+              <Badge variant="teal" dot>
+                Connected Clinical Access
+              </Badge>
+              <h3 className="mt-3 text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
+                Seamless transitions between video check-ins and clinic visits
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                Whether reviewing test results from home or attending an
+                in-clinic examination, both visit formats feed into one unified
+                patient record, messaging thread, and prescription history.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
           {CONSULTATION_MODES.map((mode) => {
             const Icon = mode.icon;
             const isTeal = mode.accent === "teal";
@@ -91,7 +122,7 @@ export function ConsultationOptionsSection() {
               <Card
                 key={mode.title}
                 padding="lg"
-                className="flex flex-col justify-between rounded-2xl border-slate-200/90 bg-white shadow-xs"
+                className="hb-interactive-card flex flex-col justify-between rounded-2xl border-slate-200/85 bg-white hover:border-sky-200"
               >
                 <div>
                   <div className="flex items-start justify-between gap-4">

@@ -17,9 +17,9 @@ export function LandingLogo({
   return (
     <Link
       href={href}
-      className={cn("inline-flex items-center gap-2.5", className)}
+      className={cn("group inline-flex items-center gap-2.5", className)}
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white shadow-xs">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 via-sky-600 to-teal-600 text-white shadow-[0_4px_12px_-2px_rgba(2,132,199,0.35)] ring-1 ring-white/25 transition-transform duration-200 group-hover:scale-[1.03]">
         <Activity className="h-5 w-5" aria-hidden="true" />
       </span>
 

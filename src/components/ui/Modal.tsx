@@ -66,19 +66,19 @@ export function Modal({
       aria-describedby={description ? descriptionId : undefined}
     >
       <div
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs transition-opacity"
         onClick={closeOnBackdropClick ? onClose : undefined}
         aria-hidden="true"
       />
 
       <div
         className={cn(
-          "relative z-10 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg",
+          "relative z-10 w-full overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)]",
           sizeClasses[size]
         )}
       >
         {(title || description) && (
-          <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
+          <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/50 px-6 py-4">
             <div>
               {title && (
                 <h2

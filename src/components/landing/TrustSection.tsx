@@ -76,14 +76,14 @@ export function TrustSection() {
               <Card
                 key={pillar.title}
                 padding="lg"
-                className="rounded-2xl bg-slate-50/60"
+                className="hb-interactive-card rounded-2xl border-slate-200/85 bg-slate-50/60 hover:border-sky-200 hover:bg-white"
               >
                 <div
                   className={cn(
-                    "flex h-11 w-11 items-center justify-center rounded-xl border",
+                    "flex h-11 w-11 items-center justify-center rounded-xl border shadow-2xs",
                     isTeal
-                      ? "border-teal-100 bg-teal-50 text-teal-600"
-                      : "border-sky-100 bg-sky-50 text-sky-600"
+                      ? "border-teal-100 bg-gradient-to-br from-teal-50 to-emerald-50/70 text-teal-600"
+                      : "border-sky-100 bg-gradient-to-br from-sky-50 to-cyan-50/70 text-sky-600"
                   )}
                 >
                   <Icon className="h-5 w-5" aria-hidden="true" />
@@ -101,7 +101,7 @@ export function TrustSection() {
         </div>
 
         {/* Bottom Call-to-Action Banner */}
-        <div className="mt-12 rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 via-white to-teal-50/70 p-6 shadow-xs sm:p-10">
+        <div className="mt-12 rounded-3xl border border-sky-200/75 bg-gradient-to-br from-sky-50 via-white to-teal-50/80 p-6 shadow-[0_14px_34px_-14px_rgba(2,132,199,0.18)] sm:p-10">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-xl">
               <h3 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
@@ -116,7 +116,7 @@ export function TrustSection() {
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               <Link
                 href={PUBLIC_ROUTES.doctors}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-sky-700"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-sky-500 to-sky-600 px-5 text-sm font-semibold text-white shadow-[0_4px_14px_-4px_rgba(2,132,199,0.45)] transition-all hover:from-sky-600 hover:to-sky-700"
               >
                 Find a Doctor
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />

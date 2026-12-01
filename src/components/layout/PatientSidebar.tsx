@@ -142,22 +142,23 @@ export function PatientSidebar({
                       onClick={isDrawer ? onCloseMobile : undefined}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150",
+                        "group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150",
                         active
-                          ? "bg-sky-50 text-sky-700"
-                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                          ? "border border-sky-100 bg-gradient-to-r from-sky-50 via-sky-50/80 to-teal-50/40 text-sky-800 shadow-2xs"
+                          : "border border-transparent text-slate-600 hover:bg-slate-50/90 hover:text-slate-900"
                       )}
                     >
                       <span className="flex min-w-0 items-center gap-3">
-                        <Icon
+                        <span
                           className={cn(
-                            "h-4 w-4 shrink-0 transition-colors",
+                            "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
                             active
-                              ? "text-sky-600"
-                              : "text-slate-400 group-hover:text-slate-600"
+                              ? "bg-white text-sky-600 shadow-2xs"
+                              : "bg-slate-100/70 text-slate-500 group-hover:bg-slate-100 group-hover:text-slate-700"
                           )}
-                          aria-hidden="true"
-                        />
+                        >
+                          <Icon className="h-4 w-4" aria-hidden="true" />
+                        </span>
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.badge !== undefined && (

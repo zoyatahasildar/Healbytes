@@ -97,7 +97,7 @@ export function FeaturesSection() {
                 key={feature.title}
                 padding="lg"
                 className={cn(
-                  "flex flex-col justify-between rounded-2xl transition-shadow hover:shadow-sm",
+                  "hb-interactive-card flex flex-col justify-between rounded-2xl border-slate-200/85 bg-white/95 hover:border-sky-200",
                   feature.spanClass,
                   isLastOddOnMd && "md:col-span-2 lg:col-span-3"
                 )}
@@ -105,10 +105,10 @@ export function FeaturesSection() {
                 <div>
                   <div
                     className={cn(
-                      "flex h-11 w-11 items-center justify-center rounded-xl border",
+                      "flex h-12 w-12 items-center justify-center rounded-xl border shadow-2xs",
                       feature.accent === "teal"
-                        ? "border-teal-100 bg-teal-50 text-teal-600"
-                        : "border-sky-100 bg-sky-50 text-sky-600"
+                        ? "border-teal-100 bg-gradient-to-br from-teal-50 to-emerald-50/70 text-teal-600"
+                        : "border-sky-100 bg-gradient-to-br from-sky-50 to-cyan-50/70 text-sky-600"
                     )}
                   >
                     <Icon className="h-5 w-5" aria-hidden="true" />

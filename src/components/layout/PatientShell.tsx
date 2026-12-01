@@ -26,7 +26,7 @@ export function PatientShell({ children }: PatientShellProps) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="hb-clinical-mesh min-h-screen text-slate-900">
       <PatientSidebar
         isMobileOpen={mobileMenu.isOpen}
         onCloseMobile={mobileMenu.close}

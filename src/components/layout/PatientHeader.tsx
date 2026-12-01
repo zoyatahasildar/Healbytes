@@ -36,7 +36,7 @@ export function PatientHeader({
   };
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs sm:px-6 lg:px-8">
+    <header className="hb-glass sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 px-4 shadow-[0_1px_12px_-6px_rgba(15,23,42,0.08)] sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
         <button
           ref={mobileMenuButtonRef}

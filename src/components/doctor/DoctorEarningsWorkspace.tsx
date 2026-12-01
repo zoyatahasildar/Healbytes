@@ -18,6 +18,7 @@ import {
 } from "@/services/payments/payments.service";
 import type { PatientPayment } from "@/types";
 import { PageHeader } from "@/components/layout";
+import { ClinicalBreakdownCard } from "@/components/shared/ClinicalChartCard";
 import {
   Alert,
   Badge,
@@ -166,6 +167,40 @@ export function DoctorEarningsWorkspace() {
           </span>
         </Alert>
       )}
+
+      <ClinicalBreakdownCard
+        title="Payment Status Breakdown"
+        description="Distribution of recorded patient consultation transactions by settlement state."
+        totalLabel="Recorded Transactions"
+        totalValue={payments.length}
+        badge={<Badge variant="teal" dot>Ledger Overview</Badge>}
+        items={[
+          {
+            label: "Successful",
+            value: payments.filter((p) => p.status === "SUCCESS").length,
+            tone: "teal",
+            sublabel: "Verified receipts",
+          },
+          {
+            label: "Pending",
+            value: payments.filter((p) => p.status === "PENDING").length,
+            tone: "amber",
+            sublabel: "Awaiting completion",
+          },
+          {
+            label: "Failed",
+            value: payments.filter((p) => p.status === "FAILED").length,
+            tone: "rose",
+            sublabel: "Declined or timed out",
+          },
+          {
+            label: "Refunded",
+            value: payments.filter((p) => p.status === "REFUNDED").length,
+            tone: "slate",
+            sublabel: "Reversed transactions",
+          },
+        ]}
+      />
 
       <Card>
         <CardHeader>

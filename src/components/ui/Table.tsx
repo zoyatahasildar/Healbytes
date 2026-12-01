@@ -7,7 +7,7 @@ export function Table({
   ...props
 }: React.TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full overflow-x-auto rounded-xl border border-slate-200/90 bg-white shadow-2xs">
+    <div className="w-full overflow-x-auto rounded-2xl border border-slate-200/85 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
       <table
         className={cn("w-full border-collapse text-left text-sm", className)}
         {...props}
@@ -26,7 +26,7 @@ export function TableHeader({
   return (
     <thead
       className={cn(
-        "border-b border-slate-200 bg-slate-50/80 text-xs font-semibold tracking-wide text-slate-500 uppercase",
+        "border-b border-slate-200/90 bg-slate-50/90 text-[11px] font-semibold tracking-wider text-slate-500 uppercase",
         className
       )}
       {...props}
@@ -59,7 +59,7 @@ export function TableRow({
   return (
     <tr
       className={cn(
-        "transition-colors hover:bg-slate-50/70",
+        "transition-colors duration-150 hover:bg-sky-50/35",
         className
       )}
       {...props}

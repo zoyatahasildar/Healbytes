@@ -34,18 +34,39 @@ export function AuthShell({
   footerNote = "HealBytes Clinical Portal — Doctor Workspace",
 }: AuthShellProps) {
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-10 sm:px-6 lg:px-8">
-      <div className={cn("mx-auto w-full space-y-6", maxWidthClasses[maxWidth])}>
+    <div className="hb-clinical-mesh relative flex min-h-screen flex-col justify-center overflow-hidden px-4 py-10 sm:px-6 lg:px-8">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <div
+          className="absolute inset-0 bg-cover bg-center opacity-[0.14]"
+          style={{ backgroundImage: "url('/images/auth-medical-bg.jpg')" }}
+        />
+        <div className="hb-surface-grid absolute inset-0 opacity-70" />
+      </div>
+
+      <div
+        className={cn(
+          "relative z-10 mx-auto w-full space-y-6",
+          maxWidthClasses[maxWidth]
+        )}
+      >
         <div className="flex flex-col items-center text-center">
           <BrandLogo href={logoHref} subtitle={portalLabel} />
           {badge && <div className="mt-4">{badge}</div>}
-          <h1 className="mt-5 text-2xl font-semibold tracking-tight text-slate-900">
+          <h1 className="mt-5 text-2xl font-bold tracking-tight text-slate-900 sm:text-[1.65rem]">
             {title}
           </h1>
-          <p className="mt-1.5 max-w-lg text-sm text-slate-500">{subtitle}</p>
+          <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-slate-600">
+            {subtitle}
+          </p>
         </div>
 
-        <Card padding="lg" className="shadow-sm">
+        <Card
+          padding="lg"
+          className="hb-glass-card rounded-2xl border-white/90 shadow-[0_20px_50px_-14px_rgba(2,132,199,0.14),0_2px_10px_-2px_rgba(15,23,42,0.05)]"
+        >
           {children}
         </Card>
 
@@ -53,7 +74,7 @@ export function AuthShell({
           <div className="text-center text-sm text-slate-600">{footer}</div>
         )}
 
-        <p className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
+        <p className="flex items-center justify-center gap-1.5 text-xs text-slate-500">
           <ShieldCheck className="h-3.5 w-3.5 text-teal-600" aria-hidden="true" />
           {footerNote}
         </p>

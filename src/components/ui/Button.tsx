@@ -22,22 +22,22 @@ export interface ButtonProps
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-sky-600 text-white hover:bg-sky-700 active:bg-sky-800 border border-transparent shadow-xs",
+    "bg-gradient-to-b from-sky-500 to-sky-600 text-white hover:from-sky-600 hover:to-sky-700 active:from-sky-700 active:to-sky-800 border border-sky-600/20 shadow-[0_1px_2px_rgba(2,132,199,0.25)] transition-all duration-150",
   secondary:
-    "bg-teal-600 text-white hover:bg-teal-700 active:bg-teal-800 border border-transparent shadow-xs",
+    "bg-gradient-to-b from-teal-500 to-teal-600 text-white hover:from-teal-600 hover:to-teal-700 active:from-teal-700 active:to-teal-800 border border-teal-600/20 shadow-[0_1px_2px_rgba(13,148,136,0.22)] transition-all duration-150",
   outline:
-    "bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 border border-slate-200 shadow-xs",
+    "bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-900 active:bg-slate-100 border border-slate-200/90 shadow-2xs transition-all duration-150",
   ghost:
-    "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent",
+    "bg-transparent text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 border border-transparent transition-all duration-150",
   danger:
-    "bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800 border border-transparent shadow-xs",
+    "bg-gradient-to-b from-rose-500 to-rose-600 text-white hover:from-rose-600 hover:to-rose-700 active:from-rose-700 active:to-rose-800 border border-rose-600/20 shadow-[0_1px_2px_rgba(225,29,72,0.22)] transition-all duration-150",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
   sm: "h-8 px-3 text-xs font-medium rounded-lg gap-1.5",
-  md: "h-10 px-4 text-sm font-medium rounded-lg gap-2",
+  md: "h-10 px-4 text-sm font-medium rounded-xl gap-2",
   lg: "h-11 px-5 text-sm font-semibold rounded-xl gap-2",
-  icon: "h-9 w-9 rounded-lg justify-center",
+  icon: "h-9 w-9 rounded-xl justify-center",
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(

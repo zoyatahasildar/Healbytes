@@ -45,6 +45,7 @@ import type {
   DoctorProfile,
 } from "@/types";
 import { PageHeader } from "@/components/layout";
+import { ClinicalBreakdownCard } from "@/components/shared/ClinicalChartCard";
 import {
   Alert,
   Avatar,
@@ -697,6 +698,88 @@ export function DashboardOverviewShell() {
           }
           icon={Wallet}
           accent="teal"
+        />
+      </section>
+
+      <section
+        aria-label="Clinical analytics overview"
+        className="grid gap-6 lg:grid-cols-2"
+      >
+        <ClinicalBreakdownCard
+          title="Appointment Status Distribution"
+          description="Live distribution across pending, active, completed, and closed visits."
+          totalLabel="Total Appointments"
+          totalValue={appointments.length}
+          badge={
+            <Badge variant="primary" dot>
+              Live Queue
+            </Badge>
+          }
+          items={[
+            {
+              label: "Pending",
+              value: appointments.filter(
+                (a) =>
+                  a.status === "scheduled" ||
+                  a.status === "reschedule_requested"
+              ).length,
+              tone: "amber",
+              sublabel: "Awaiting confirmation",
+            },
+            {
+              label: "Approved & Active",
+              value: appointments.filter(
+                (a) =>
+                  a.status === "confirmed" ||
+                  a.status === "in_progress" ||
+                  a.status === "rescheduled"
+              ).length,
+              tone: "sky",
+              sublabel: "Scheduled or in session",
+            },
+            {
+              label: "Completed",
+              value: appointments.filter((a) => a.status === "completed").length,
+              tone: "teal",
+              sublabel: "Consultations finished",
+            },
+            {
+              label: "Cancelled & Rejected",
+              value: appointments.filter(
+                (a) => a.status === "cancelled" || a.status === "rejected"
+              ).length,
+              tone: "slate",
+              sublabel: "Closed without visit",
+            },
+          ]}
+        />
+
+        <ClinicalBreakdownCard
+          title="Consultation Format Mix"
+          description="Split between remote video consultations and in-person clinic visits."
+          totalLabel="Scheduled Formats"
+          totalValue={appointments.length}
+          badge={
+            <Badge variant="teal" dot>
+              Care Delivery
+            </Badge>
+          }
+          items={[
+            {
+              label: "Virtual Consultations",
+              value: appointments.filter(
+                (a) => a.mode === "video" || a.mode === "audio"
+              ).length,
+              tone: "sky",
+              sublabel: "Online video & audio sessions",
+            },
+            {
+              label: "In-Person Clinic",
+              value: appointments.filter((a) => a.mode === "in_person").length,
+              tone: "teal",
+              sublabel: "Hospital & clinic visits",
+            },
+          ]}
         />
       </section>
 
