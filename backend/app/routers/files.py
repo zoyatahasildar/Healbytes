@@ -9,6 +9,7 @@ from app.core.exceptions import ForbiddenException, NotFoundException
 from app.database.session import get_db
 from app.models.appointment import Appointment
 from app.models.medical_record import MedicalRecord, StoredFile
+from app.models.message import Message
 from app.models.user import User
 from app.schemas.common import MessageResponse
 from app.schemas.file import StoredFileResponse
@@ -85,16 +86,17 @@ def download_file(
             authorized = True
 
     if not authorized:
-        # Also allow if a doctor has a care relationship with the patient uploader
-        has_care = (
-            db.query(Appointment.id)
+        # Allow message participants if the file was shared in a chat message
+        has_msg = (
+            db.query(Message.id)
             .filter(
-                Appointment.doctor_id == current_user.id,
-                Appointment.patient_id == stored.uploaded_by,
+                Message.attachment_url == stored.file_url,
+                (Message.sender_id == current_user.id)
+                | (Message.receiver_id == current_user.id),
             )
             .first()
         )
-        if has_care:
+        if has_msg:
             authorized = True
 
     if not authorized:

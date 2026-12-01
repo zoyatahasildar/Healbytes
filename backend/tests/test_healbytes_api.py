@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
@@ -732,6 +732,30 @@ def test_password_change_and_reset_flow(client: TestClient, db_session):
         json={"token": raw_token, "new_password": "FinalPassword123"},
     )
     assert rp.status_code == 200
+
+    # Reuse of consumed token must be rejected
+    reused_rp = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": raw_token, "new_password": "AnotherPassword123"},
+    )
+    assert reused_rp.status_code == 400
+
+    # Expired reset token must be rejected
+    expired_raw = "expired_test_reset_token_123456"
+    db_session.add(
+        PasswordResetToken(
+            user_id=p_data["user"]["id"],
+            token_hash=_hash_reset_token(expired_raw),
+            expires_at=datetime.now(timezone.utc) - timedelta(minutes=5),
+        )
+    )
+    db_session.commit()
+    expired_rp = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": expired_raw, "new_password": "AnotherPassword123"},
+    )
+    assert expired_rp.status_code == 400
+
     assert (
         client.post(
             "/api/v1/auth/login",
@@ -828,4 +852,40 @@ def test_payment_simulate_complete_and_empty_body_amend(client: TestClient):
     draft_json = draft_amend.json()
     assert draft_json["status"] == "DRAFT"
     assert draft_json["supersedes_prescription_id"] == issued_id
+
+    # Spoofed MIME type on disallowed extension rejected
+    spoofed = client.post(
+        "/api/v1/files/upload",
+        headers=p_headers,
+        files={"file": ("payload.exe", b"MZ...", "application/pdf")},
+    )
+    assert spoofed.status_code == 400
+
+    # Unlinked patient upload blocked from other doctors; unauthorized PDF blocked
+    private_file = client.post(
+        "/api/v1/files/upload",
+        headers=p_headers,
+        files={"file": ("private_scan.pdf", b"%PDF-1.4 scan", "application/pdf")},
+    )
+    assert private_file.status_code == 201
+    p_other = _register_patient(client, email="other_audit_p@example.com")
+    other_headers = _auth_header(p_other["access_token"])
+    assert (
+        client.get(
+            f"/api/v1/files/{private_file.json()['id']}", headers=other_headers
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/v1/files/{private_file.json()['id']}", headers=d_headers
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/v1/prescriptions/{issued_id}/pdf", headers=other_headers
+        ).status_code
+        == 403
+    )
 

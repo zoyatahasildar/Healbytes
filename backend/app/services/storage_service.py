@@ -42,7 +42,11 @@ class LocalStorageService:
         ext = Path(original_name).suffix.lower()
         content_type = (file.content_type or "").lower()
 
-        if ext not in ALLOWED_EXTENSIONS and content_type not in ALLOWED_CONTENT_TYPES:
+        if (
+            (not ext and content_type not in ALLOWED_CONTENT_TYPES)
+            or (ext and ext not in ALLOWED_EXTENSIONS)
+            or (content_type and content_type not in ALLOWED_CONTENT_TYPES)
+        ):
             raise BadRequestException(
                 "Unsupported file type. Allowed formats: PDF, PNG, JPG, JPEG, WEBP."
             )
