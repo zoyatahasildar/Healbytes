@@ -61,6 +61,42 @@ export interface GeneratedAppointmentSlot {
   endTime: string;
 }
 
+export type AvailabilitySlotStatus =
+  | "AVAILABLE"
+  | "REQUESTED"
+  | "BOOKED"
+  | "BLOCKED";
+
+export interface DoctorAvailabilitySlot {
+  id: string;
+  doctorId: string;
+  date: string; // YYYY-MM-DD
+  startTime: string; // 24-hour HH:mm
+  endTime: string; // 24-hour HH:mm
+  slotDurationMinutes: number;
+  status: AvailabilitySlotStatus;
+  createdAt: string;
+}
+
+export interface CreateAvailabilitySlotRequest {
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:mm or HH:mm:ss
+  endTime: string; // HH:mm or HH:mm:ss
+  slotDurationMinutes: number;
+}
+
+export interface UpdateAvailabilitySlotRequest {
+  date?: string;
+  startTime?: string;
+  endTime?: string;
+  slotDurationMinutes?: number;
+  status?: AvailabilitySlotStatus;
+}
+
+export interface ListAvailabilitySlotsParams {
+  slotDate?: string; // YYYY-MM-DD
+}
+
 export interface DoctorAvailabilityAdapter {
   getAvailability(
     token?: string
@@ -95,4 +131,30 @@ export interface DoctorAvailabilityAdapter {
     entryId: string,
     token?: string
   ): Promise<ApiResponse<DoctorAvailabilityConfig>>;
+
+  listSlots?(
+    params?: ListAvailabilitySlotsParams,
+    token?: string
+  ): Promise<ApiResponse<DoctorAvailabilitySlot[]>>;
+
+  createSlot?(
+    payload: CreateAvailabilitySlotRequest,
+    token?: string
+  ): Promise<ApiResponse<DoctorAvailabilitySlot>>;
+
+  updateSlot?(
+    slotId: string,
+    payload: UpdateAvailabilitySlotRequest,
+    token?: string
+  ): Promise<ApiResponse<DoctorAvailabilitySlot>>;
+
+  deleteSlot?(
+    slotId: string,
+    token?: string
+  ): Promise<ApiResponse<null>>;
+
+  listDoctorAvailableSlots?(
+    doctorId: string,
+    params?: ListAvailabilitySlotsParams
+  ): Promise<ApiResponse<DoctorAvailabilitySlot[]>>;
 }

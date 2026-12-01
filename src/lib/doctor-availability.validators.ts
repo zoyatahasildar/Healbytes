@@ -2,6 +2,7 @@ import type {
   DateOverride,
   DayAvailability,
   DayOfWeek,
+  DoctorAvailabilitySlot,
   GeneratedAppointmentSlot,
   SlotDurationMinutes,
   TimeInterval,
@@ -487,4 +488,108 @@ export function resolveSlotsForDate(
       config.slotDurationMinutes
     ),
   };
+}
+
+const TIME_WITH_OPTIONAL_SECONDS_REGEX = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
+
+/**
+ * Converts "HH:mm" or "HH:mm:ss" into backend "HH:MM:SS" without Date/timezone conversion.
+ */
+export function toBackendTimeString(timeStr: string): string {
+  const match = TIME_WITH_OPTIONAL_SECONDS_REGEX.exec(timeStr.trim());
+  if (!match) return timeStr.trim();
+  const [, hours, minutes, seconds] = match;
+  return `${hours}:${minutes}:${seconds ?? "00"}`;
+}
+
+/**
+ * Normalizes backend "HH:MM:SS" into "HH:mm" without Date/timezone conversion.
+ */
+export function fromBackendTimeString(timeStr: string): string {
+  const match = TIME_WITH_OPTIONAL_SECONDS_REGEX.exec(timeStr.trim());
+  if (!match) return timeStr.trim().slice(0, 5);
+  return `${match[1]}:${match[2]}`;
+}
+
+export interface AvailabilitySlotFormValues {
+  date: string;
+  startTime: string;
+  endTime: string;
+  slotDurationMinutes: string;
+}
+
+export type AvailabilitySlotField = keyof AvailabilitySlotFormValues;
+
+export function validateAvailabilitySlotForm(
+  values: AvailabilitySlotFormValues,
+  existingSlots: DoctorAvailabilitySlot[] = [],
+  excludeSlotId?: string
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const trimmedDate = values.date.trim();
+  const today = getTodayDateInTimezone();
+
+  if (!trimmedDate) {
+    errors.date = "Select a date for this slot.";
+  } else if (!isValidIsoDate(trimmedDate)) {
+    errors.date = "Enter a valid calendar date (YYYY-MM-DD).";
+  } else if (trimmedDate < today) {
+    errors.date = "Cannot schedule availability slots in the past.";
+  }
+
+  const startMinutes = parseTimeToMinutes(values.startTime);
+  const endMinutes = parseTimeToMinutes(values.endTime);
+
+  if (startMinutes === null) {
+    errors.startTime = "Enter a valid start time (HH:mm).";
+  }
+  if (endMinutes === null) {
+    errors.endTime = "Enter a valid end time (HH:mm).";
+  }
+
+  if (startMinutes !== null && endMinutes !== null) {
+    if (endMinutes <= startMinutes) {
+      errors.endTime = "End time must be after start time.";
+    } else if (trimmedDate === today) {
+      const now = new Date();
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      if (startMinutes <= currentMinutes) {
+        errors.startTime = "Start time for today must be in the future.";
+      }
+    }
+  }
+
+  const duration = Number(values.slotDurationMinutes);
+  if (
+    values.slotDurationMinutes.trim() === "" ||
+    Number.isNaN(duration) ||
+    !Number.isInteger(duration) ||
+    duration < 10 ||
+    duration > 240
+  ) {
+    errors.slotDurationMinutes =
+      "Slot duration must be a whole number between 10 and 240 minutes.";
+  }
+
+  if (
+    !errors.date &&
+    startMinutes !== null &&
+    endMinutes !== null &&
+    endMinutes > startMinutes
+  ) {
+    const overlapping = existingSlots.find((slot) => {
+      if (excludeSlotId && slot.id === excludeSlotId) return false;
+      if (slot.date !== trimmedDate) return false;
+      const existingStart = parseTimeToMinutes(slot.startTime);
+      const existingEnd = parseTimeToMinutes(slot.endTime);
+      if (existingStart === null || existingEnd === null) return false;
+      return startMinutes < existingEnd && endMinutes > existingStart;
+    });
+
+    if (overlapping) {
+      errors.endTime = `Overlaps with existing slot (${overlapping.startTime}–${overlapping.endTime}) on ${trimmedDate}.`;
+    }
+  }
+
+  return errors;
 }

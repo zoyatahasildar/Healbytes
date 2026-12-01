@@ -52,6 +52,7 @@ import {
 } from "@/components/ui";
 import { DateOverrideModal } from "./availability/DateOverrideModal";
 import { IntervalEditorRow } from "./availability/IntervalEditorRow";
+import { LiveAvailabilitySlotsWorkspace } from "./availability/LiveAvailabilitySlotsWorkspace";
 import { SlotPreviewCard } from "./availability/SlotPreviewCard";
 
 const BASE_TIMEZONES = [
@@ -100,6 +101,14 @@ function toDraftRequest(
 }
 
 export function DoctorAvailabilityWorkspace() {
+  if (!env.useMockAuth) {
+    return <LiveAvailabilitySlotsWorkspace />;
+  }
+
+  return <MockDoctorAvailabilityWorkspace />;
+}
+
+function MockDoctorAvailabilityWorkspace() {
   const { token } = useAuth();
   const overrideModal = useDisclosure(false);
 
