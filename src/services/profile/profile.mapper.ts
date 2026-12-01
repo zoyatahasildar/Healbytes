@@ -24,6 +24,7 @@ export interface BackendDoctorProfileResponse {
   clinic_address?: string | null;
   consultation_modes: string[];
   verification_status: string;
+  is_online?: boolean;
   available_slots?: BackendDoctorSlotSummary[];
   created_at: string;
   updated_at: string;
@@ -53,10 +54,10 @@ export function mapBackendDoctorProfile(
       : undefined,
     consultationFee: Number.isFinite(numericFee) ? numericFee : 0,
     bio: profile.bio?.trim() || undefined,
+    hospitalAffiliation: profile.clinic_address?.trim() || undefined,
     avatarUrl: profile.profile_image?.trim() || undefined,
-    isAvailable: Array.isArray(profile.available_slots)
-      ? profile.available_slots.length > 0
-      : false,
+    isAvailable: profile.is_online ?? true,
+    isOnline: profile.is_online ?? true,
     isVerified: profile.verification_status === "VERIFIED",
     isProfileComplete: Boolean(specialization && qualification),
   };

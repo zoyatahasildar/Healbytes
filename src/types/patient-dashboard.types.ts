@@ -8,6 +8,7 @@ export type PatientConsultationType = "IN_PERSON" | "VIRTUAL";
 export type PatientAppointmentStatus =
   | "PENDING"
   | "APPROVED"
+  | "IN_PROGRESS"
   | "REJECTED"
   | "RESCHEDULE_REQUESTED"
   | "RESCHEDULED"

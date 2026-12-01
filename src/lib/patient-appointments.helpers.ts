@@ -32,7 +32,7 @@ export const PATIENT_RESCHEDULABLE_STATUSES: ReadonlySet<PatientAppointmentStatu
   ]);
 
 export const PATIENT_MEETING_ALLOWED_STATUSES: ReadonlySet<PatientAppointmentStatus> =
-  new Set<PatientAppointmentStatus>(["APPROVED", "RESCHEDULED"]);
+  new Set<PatientAppointmentStatus>(["APPROVED", "IN_PROGRESS", "RESCHEDULED"]);
 
 export const COMPLETED_PATIENT_APPOINTMENT_STATUSES: ReadonlySet<PatientAppointmentStatus> =
   new Set<PatientAppointmentStatus>(["COMPLETED"]);

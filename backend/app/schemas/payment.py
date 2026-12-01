@@ -31,6 +31,12 @@ class VerifyPaymentRequest(BaseModel):
     payment_method: Optional[str] = None
 
 
+class SimulatePaymentRequest(BaseModel):
+    appointment_id: int
+    razorpay_order_id: str
+    payment_method: Optional[str] = "upi_test"
+
+
 class PaymentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

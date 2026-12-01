@@ -1,5 +1,6 @@
 import type {
   ApiResponse,
+  ChangePasswordRequest,
   DoctorAuthSession,
   DoctorLoginRequest,
   DoctorProfile,
@@ -7,6 +8,7 @@ import type {
   DoctorRegisterRequest,
   ForgotPasswordRequest,
   ForgotPasswordResponse,
+  ResetPasswordRequest,
 } from "@/types";
 
 /**
@@ -24,6 +26,13 @@ export interface DoctorAuthAdapter {
   forgotPassword(
     payload: ForgotPasswordRequest
   ): Promise<ApiResponse<ForgotPasswordResponse>>;
+
+  resetPassword?(payload: ResetPasswordRequest): Promise<ApiResponse<null>>;
+
+  changePassword?(
+    payload: ChangePasswordRequest,
+    token?: string
+  ): Promise<ApiResponse<null>>;
 
   completeProfileSetup(
     payload: DoctorProfileSetupRequest,

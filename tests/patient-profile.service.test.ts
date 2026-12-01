@@ -375,7 +375,9 @@ describe("apiPatientProfileAdapter", () => {
           role: "PATIENT",
         }),
       (err: unknown) =>
-        err instanceof TypeError && err.message === "Network connection failed"
+        err instanceof ApiClientError &&
+        err.code === "NETWORK_ERROR" &&
+        err.statusCode === 0
     );
   });
 

@@ -159,7 +159,7 @@ describe("Patient Dashboard UI cards (SSR render verification)", () => {
     assert.doesNotMatch(html, /<a\b/);
   });
 
-  it("renders RecentPrescriptionsCard, NotificationsCard, and QuickActionsCard with active Appointments and disabled unfinished routes", () => {
+  it("renders RecentPrescriptionsCard, NotificationsCard, and QuickActionsCard with active care module links", () => {
     const populated = createMockDashboardSnapshot("populated");
 
     const rxHtml = renderToStaticMarkup(
@@ -197,11 +197,9 @@ describe("Patient Dashboard UI cards (SSR render verification)", () => {
     assert.match(actionsHtml, /href="\/doctors"/);
     assert.match(actionsHtml, /Appointments/);
     assert.match(actionsHtml, /Find Doctors/);
-    assert.match(actionsHtml, /Coming Soon/);
-    assert.match(actionsHtml, /aria-disabled="true"/);
-    assert.doesNotMatch(actionsHtml, /href="\/patient\/records"/);
-    assert.doesNotMatch(actionsHtml, /href="\/patient\/prescriptions"/);
-    assert.doesNotMatch(actionsHtml, /href="\/patient\/messages"/);
+    assert.match(actionsHtml, /href="\/patient\/records"/);
+    assert.match(actionsHtml, /href="\/patient\/prescriptions"/);
+    assert.match(actionsHtml, /href="\/patient\/messages"/);
   });
 
   it("renders empty and error states cleanly across all dashboard cards", () => {

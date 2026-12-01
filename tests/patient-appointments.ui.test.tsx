@@ -151,12 +151,13 @@ const SAMPLE_SLOTS: PatientDoctorAvailableSlot[] = [
 ];
 
 describe("Patient Appointments navigation & dashboard links (SSR verification)", () => {
-  it("activates Appointments and Find Doctors nav items and route metadata while keeping unfinished routes disabled", () => {
+  it("activates Patient Portal nav items and route metadata for all implemented modules", () => {
     assert.equal(
       PATIENT_PAGE_META[PATIENT_ROUTES.appointments]?.implemented,
       true
     );
     assert.equal(PATIENT_PAGE_META[PATIENT_ROUTES.doctors]?.implemented, true);
+    assert.equal(PATIENT_PAGE_META[PATIENT_ROUTES.records]?.implemented, true);
 
     const allNavItems = PATIENT_NAV_GROUPS.flatMap((group) => group.items);
     const appointmentsNav = allNavItems.find(
@@ -177,11 +178,11 @@ describe("Patient Appointments navigation & dashboard links (SSR verification)",
       (item) => item.href === PATIENT_ROUTES.records
     );
     assert.ok(recordsNav);
-    assert.equal(recordsNav.disabled, true);
-    assert.equal(recordsNav.comingSoon, true);
+    assert.equal(recordsNav.disabled, false);
+    assert.equal(recordsNav.comingSoon, false);
   });
 
-  it("activates Dashboard View all link and Quick Actions Appointments shortcut", () => {
+  it("activates Dashboard View all link and Quick Actions module shortcuts", () => {
     const upcomingHtml = renderToStaticMarkup(
       <UpcomingAppointmentsCard
         section={{
@@ -200,7 +201,7 @@ describe("Patient Appointments navigation & dashboard links (SSR verification)",
     assert.match(quickActionsHtml, /href="\/patient\/appointments"/);
     assert.match(quickActionsHtml, /Appointments/);
     assert.match(quickActionsHtml, /href="\/doctors"/);
-    assert.match(quickActionsHtml, /aria-disabled="true"/);
+    assert.match(quickActionsHtml, /href="\/patient\/records"/);
   });
 });
 

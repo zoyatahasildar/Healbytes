@@ -101,16 +101,89 @@ function toDraftRequest(
 }
 
 export function DoctorAvailabilityWorkspace() {
-  if (!env.useMockAuth) {
-    return <LiveAvailabilitySlotsWorkspace />;
+  const [activeTab, setActiveTab] = React.useState<"slots" | "schedule">(
+    env.useMockAuth ? "schedule" : "slots"
+  );
+  const [slotsRefreshKey, setSlotsRefreshKey] = React.useState(0);
+
+  if (env.useMockAuth) {
+    return <MockDoctorAvailabilityWorkspace />;
   }
 
-  return <MockDoctorAvailabilityWorkspace />;
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Availability & Scheduling"
+        description="Manage individual bookable consultation slots or publish slots from your weekly clinic schedule, overrides, breaks, and leave dates."
+        actions={
+          <Link
+            href={DOCTOR_ROUTES.dashboard}
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back to Dashboard
+          </Link>
+        }
+      />
+
+      <div
+        role="tablist"
+        aria-label="Availability management views"
+        className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "slots"}
+          onClick={() => setActiveTab("slots")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "slots"
+              ? "bg-sky-600 text-white shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          Live Bookable Slots
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "schedule"}
+          onClick={() => setActiveTab("schedule")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "schedule"
+              ? "bg-sky-600 text-white shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          Weekly Schedule, Overrides &amp; Leave
+        </button>
+      </div>
+
+      {activeTab === "slots" ? (
+        <LiveAvailabilitySlotsWorkspace embedded key={slotsRefreshKey} />
+      ) : (
+        <MockDoctorAvailabilityWorkspace
+          embedded
+          onSlotsGenerated={() => {
+            setSlotsRefreshKey((k) => k + 1);
+            setActiveTab("slots");
+          }}
+        />
+      )}
+    </div>
+  );
 }
 
-function MockDoctorAvailabilityWorkspace() {
+function MockDoctorAvailabilityWorkspace({
+  embedded = false,
+  onSlotsGenerated,
+}: {
+  embedded?: boolean;
+  onSlotsGenerated?: () => void;
+} = {}) {
   const { token } = useAuth();
   const overrideModal = useDisclosure(false);
+  const [isGeneratingSlots, setIsGeneratingSlots] = React.useState(false);
 
   const [savedConfig, setSavedConfig] =
     React.useState<DoctorAvailabilityConfig | null>(null);
@@ -411,6 +484,56 @@ function MockDoctorAvailabilityWorkspace() {
     }
   };
 
+  const handleSaveAndGenerate = async () => {
+    if (!draft) return;
+    setSaveError(null);
+    setSuccessMessage(null);
+
+    const summary = validateDoctorAvailability(draft);
+    setValidation(summary);
+    if (!summary.isValid) {
+      setSaveError(
+        summary.summaryMessages[0] ||
+          "Please resolve the highlighted schedule errors before generating slots."
+      );
+      return;
+    }
+
+    setIsGeneratingSlots(true);
+    try {
+      const saveRes = await doctorAvailabilityService.saveAvailability(
+        draft,
+        token ?? undefined
+      );
+      setSavedConfig(saveRes.data);
+      setDraft(toDraftRequest(saveRes.data));
+      setValidation(null);
+
+      if (doctorAvailabilityService.generateSlots) {
+        const genRes = await doctorAvailabilityService.generateSlots(
+          14,
+          undefined,
+          token ?? undefined
+        );
+        setSuccessMessage(
+          genRes.message ||
+            `Saved schedule and created ${genRes.data.createdCount} bookable slot(s).`
+        );
+        if (onSlotsGenerated && genRes.data.createdCount > 0) {
+          onSlotsGenerated();
+        }
+      }
+    } catch (error) {
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : "Unable to save schedule and generate slots."
+      );
+    } finally {
+      setIsGeneratingSlots(false);
+    }
+  };
+
   if (isInitialLoading) {
     return (
       <div className="space-y-6">
@@ -460,22 +583,24 @@ function MockDoctorAvailabilityWorkspace() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Availability"
-        description="Configure your weekly clinic hours, break intervals, slot duration, and date exceptions."
-        actions={
-          <>
-            {isDirty && <Badge variant="primary">Unsaved changes</Badge>}
-            <Link
-              href={DOCTOR_ROUTES.dashboard}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back to Dashboard
-            </Link>
-          </>
-        }
-      />
+      {!embedded && (
+        <PageHeader
+          title="Availability"
+          description="Configure your weekly clinic hours, break intervals, slot duration, and date exceptions."
+          actions={
+            <>
+              {isDirty && <Badge variant="primary">Unsaved changes</Badge>}
+              <Link
+                href={DOCTOR_ROUTES.dashboard}
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back to Dashboard
+              </Link>
+            </>
+          }
+        />
+      )}
 
       {env.useMockAuth && (
         <Alert variant="info" title="Mock Persistence Active">
@@ -978,15 +1103,26 @@ function MockDoctorAvailabilityWorkspace() {
               type="button"
               variant="outline"
               onClick={handleReset}
-              disabled={!isDirty || isSaving}
+              disabled={!isDirty || isSaving || isGeneratingSlots}
             >
               Reset Changes
             </Button>
+            {!env.useMockAuth && doctorAvailabilityService.generateSlots && (
+              <Button
+                type="button"
+                variant="secondary"
+                isLoading={isGeneratingSlots}
+                disabled={isSaving}
+                onClick={handleSaveAndGenerate}
+              >
+                Save &amp; Publish 14-Day Slots
+              </Button>
+            )}
             <Button
               type="button"
               variant="primary"
               isLoading={isSaving}
-              disabled={!isDirty}
+              disabled={!isDirty || isGeneratingSlots}
               onClick={handleSave}
             >
               Save Changes

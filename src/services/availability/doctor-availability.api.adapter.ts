@@ -1,5 +1,4 @@
 import {
-  DAYS_OF_WEEK,
   fromBackendTimeString,
   toBackendTimeString,
 } from "@/lib/doctor-availability.validators";
@@ -13,18 +12,26 @@ import type {
   AvailabilitySlotStatus,
   CreateAvailabilitySlotRequest,
   DateOverride,
+  DayAvailability,
+  DayOfWeek,
   DoctorAvailabilityAdapter,
   DoctorAvailabilityConfig,
   DoctorAvailabilitySlot,
+  GenerateSlotsResult,
   ListAvailabilitySlotsParams,
   SlotDurationMinutes,
+  TimeInterval,
+  UnavailableDateEntry,
   UpdateAvailabilitySlotRequest,
+  UpdateDoctorAvailabilityRequest,
 } from "@/types";
 
 const AVAILABILITY_ENDPOINTS = {
   mySlots: "/doctors/me/availability",
   mySlotById: (slotId: string) =>
     `/doctors/me/availability/${encodeURIComponent(slotId)}`,
+  myConfig: "/doctors/me/availability/config",
+  generateSlots: "/doctors/me/availability/generate-slots",
   doctorAvailableSlots: (doctorId: string) =>
     `/doctors/${encodeURIComponent(doctorId)}/available-slots`,
 } as const;
@@ -38,6 +45,49 @@ interface BackendAvailabilitySlotResponse {
   slot_duration: number;
   status: AvailabilitySlotStatus;
   created_at: string;
+}
+
+interface BackendTimeInterval {
+  id: string;
+  start_time: string;
+  end_time: string;
+}
+
+interface BackendDayAvailability {
+  day: DayOfWeek;
+  enabled: boolean;
+  working_intervals: BackendTimeInterval[];
+  breaks: BackendTimeInterval[];
+}
+
+interface BackendDateOverride {
+  id: string;
+  date: string;
+  reason?: string | null;
+  working_intervals: BackendTimeInterval[];
+  breaks: BackendTimeInterval[];
+}
+
+interface BackendUnavailableDate {
+  id: string;
+  date: string;
+  reason?: string | null;
+}
+
+interface BackendAvailabilityConfigResponse {
+  doctor_id: number;
+  timezone: string;
+  slot_duration_minutes: number;
+  weekly_schedule: BackendDayAvailability[];
+  date_overrides: BackendDateOverride[];
+  unavailable_dates: BackendUnavailableDate[];
+  updated_at: string;
+}
+
+interface BackendGenerateSlotsResponse {
+  created_count: number;
+  skipped_count: number;
+  slots: BackendAvailabilitySlotResponse[];
 }
 
 interface BackendMessageResponse {
@@ -61,6 +111,90 @@ function requireToken(token?: string): string {
   return activeToken;
 }
 
+function toSlotDurationOption(minutes?: number): SlotDurationMinutes {
+  const allowed: SlotDurationMinutes[] = [15, 20, 30, 45, 60];
+  if (minutes && allowed.includes(minutes as SlotDurationMinutes)) {
+    return minutes as SlotDurationMinutes;
+  }
+  return 30;
+}
+
+function mapIntervalFromBackend(item: BackendTimeInterval): TimeInterval {
+  return {
+    id: item.id,
+    startTime: fromBackendTimeString(item.start_time),
+    endTime: fromBackendTimeString(item.end_time),
+  };
+}
+
+function mapIntervalToBackend(item: TimeInterval): BackendTimeInterval {
+  return {
+    id: item.id,
+    start_time: item.startTime.slice(0, 5),
+    end_time: item.endTime.slice(0, 5),
+  };
+}
+
+function mapConfigFromBackend(
+  raw: BackendAvailabilityConfigResponse
+): DoctorAvailabilityConfig {
+  return {
+    doctorId: String(raw.doctor_id),
+    timezone: raw.timezone || "UTC",
+    slotDurationMinutes: toSlotDurationOption(raw.slot_duration_minutes),
+    weeklySchedule: (raw.weekly_schedule ?? []).map(
+      (day): DayAvailability => ({
+        day: day.day,
+        enabled: day.enabled,
+        workingIntervals: (day.working_intervals ?? []).map(mapIntervalFromBackend),
+        breaks: (day.breaks ?? []).map(mapIntervalFromBackend),
+      })
+    ),
+    dateOverrides: (raw.date_overrides ?? []).map(
+      (ovr): DateOverride => ({
+        id: ovr.id,
+        date: ovr.date,
+        reason: ovr.reason ?? undefined,
+        workingIntervals: (ovr.working_intervals ?? []).map(mapIntervalFromBackend),
+        breaks: (ovr.breaks ?? []).map(mapIntervalFromBackend),
+      })
+    ),
+    unavailableDates: (raw.unavailable_dates ?? []).map(
+      (item): UnavailableDateEntry => ({
+        id: item.id,
+        date: item.date,
+        reason: item.reason ?? undefined,
+      })
+    ),
+    updatedAt: raw.updated_at,
+  };
+}
+
+function mapConfigToBackend(payload: UpdateDoctorAvailabilityRequest) {
+  return {
+    timezone: payload.timezone,
+    slot_duration_minutes: payload.slotDurationMinutes,
+    weekly_schedule: payload.weeklySchedule.map((day) => ({
+      day: day.day,
+      enabled: day.enabled,
+      working_intervals: day.workingIntervals.map(mapIntervalToBackend),
+      breaks: day.breaks.map(mapIntervalToBackend),
+    })),
+    date_overrides: payload.dateOverrides.map((ovr) => ({
+      id: ovr.id,
+      date: ovr.date,
+      reason: ovr.reason ?? null,
+      working_intervals: ovr.workingIntervals.map(mapIntervalToBackend),
+      breaks: ovr.breaks.map(mapIntervalToBackend),
+    })),
+    unavailable_dates: payload.unavailableDates.map((item) => ({
+      id: item.id,
+      date: item.date,
+      reason: item.reason ?? null,
+    })),
+  };
+}
+
 function mapBackendAvailabilitySlot(
   slot: BackendAvailabilitySlotResponse
 ): DoctorAvailabilitySlot {
@@ -73,73 +207,6 @@ function mapBackendAvailabilitySlot(
     slotDurationMinutes: Number(slot.slot_duration),
     status: slot.status,
     createdAt: slot.created_at,
-  };
-}
-
-function unsupportedAvailabilityOperation(featureLabel: string): never {
-  throw new ApiClientError(
-    {
-      message: `${featureLabel} is not supported by the backend API. Manage individual date/time slots instead.`,
-      code: "UNSUPPORTED_FEATURE",
-      statusCode: 501,
-    },
-    501
-  );
-}
-
-function toSlotDurationOption(minutes?: number): SlotDurationMinutes {
-  const allowed: SlotDurationMinutes[] = [15, 20, 30, 45, 60];
-  if (minutes && allowed.includes(minutes as SlotDurationMinutes)) {
-    return minutes as SlotDurationMinutes;
-  }
-  return 30;
-}
-
-function projectSlotsToLegacyConfig(
-  slots: DoctorAvailabilitySlot[]
-): DoctorAvailabilityConfig {
-  const slotsByDate = new Map<string, DoctorAvailabilitySlot[]>();
-  for (const slot of slots) {
-    if (slot.status !== "AVAILABLE") continue;
-    const list = slotsByDate.get(slot.date) ?? [];
-    list.push(slot);
-    slotsByDate.set(slot.date, list);
-  }
-
-  const dateOverrides: DateOverride[] = Array.from(slotsByDate.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, dateSlots]) => ({
-      id: `backend_${date}`,
-      date,
-      reason: "Scheduled slot",
-      workingIntervals: dateSlots.map((s) => ({
-        id: s.id,
-        startTime: s.startTime,
-        endTime: s.endTime,
-      })),
-      breaks: [],
-    }));
-
-  let timezone = "UTC";
-  try {
-    timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    timezone = "UTC";
-  }
-
-  return {
-    doctorId: slots[0]?.doctorId ?? "",
-    timezone,
-    slotDurationMinutes: toSlotDurationOption(slots[0]?.slotDurationMinutes),
-    weeklySchedule: DAYS_OF_WEEK.map(({ key }) => ({
-      day: key,
-      enabled: false,
-      workingIntervals: [],
-      breaks: [],
-    })),
-    dateOverrides,
-    unavailableDates: [],
-    updatedAt: slots[0]?.createdAt ?? new Date().toISOString(),
   };
 }
 
@@ -257,34 +324,147 @@ export const apiDoctorAvailabilityAdapter: DoctorAvailabilityAdapter = {
   async getAvailability(
     token?: string
   ): Promise<ApiResponse<DoctorAvailabilityConfig>> {
-    const listRes = await this.listSlots!(undefined, token);
+    const activeToken = requireToken(token);
+    const raw = await apiClient.get<BackendAvailabilityConfigResponse>(
+      AVAILABILITY_ENDPOINTS.myConfig,
+      { token: activeToken }
+    );
     return {
       success: true,
-      data: projectSlotsToLegacyConfig(listRes.data),
+      data: mapConfigFromBackend(raw),
     };
   },
 
-  async saveAvailability(): Promise<ApiResponse<DoctorAvailabilityConfig>> {
-    unsupportedAvailabilityOperation("Bulk weekly schedule persistence");
+  async saveAvailability(
+    payload: UpdateDoctorAvailabilityRequest,
+    token?: string
+  ): Promise<ApiResponse<DoctorAvailabilityConfig>> {
+    const activeToken = requireToken(token);
+    const raw = await apiClient.put<BackendAvailabilityConfigResponse>(
+      AVAILABILITY_ENDPOINTS.myConfig,
+      mapConfigToBackend(payload),
+      { token: activeToken }
+    );
+    return {
+      success: true,
+      message: "Availability schedule saved.",
+      data: mapConfigFromBackend(raw),
+    };
   },
 
-  async updateSlotDuration(): Promise<ApiResponse<DoctorAvailabilityConfig>> {
-    unsupportedAvailabilityOperation("Global slot duration configuration");
+  async updateSlotDuration(
+    slotDurationMinutes: SlotDurationMinutes,
+    token?: string
+  ): Promise<ApiResponse<DoctorAvailabilityConfig>> {
+    const current = await this.getAvailability(token);
+    return this.saveAvailability(
+      {
+        timezone: current.data.timezone,
+        slotDurationMinutes,
+        weeklySchedule: current.data.weeklySchedule,
+        dateOverrides: current.data.dateOverrides,
+        unavailableDates: current.data.unavailableDates,
+      },
+      token
+    );
   },
 
-  async upsertDateOverride(): Promise<ApiResponse<DoctorAvailabilityConfig>> {
-    unsupportedAvailabilityOperation("Date-specific override configuration");
+  async upsertDateOverride(
+    override: DateOverride,
+    token?: string
+  ): Promise<ApiResponse<DoctorAvailabilityConfig>> {
+    const current = await this.getAvailability(token);
+    const filtered = current.data.dateOverrides.filter(
+      (item) => item.id !== override.id && item.date !== override.date
+    );
+    return this.saveAvailability(
+      {
+        ...current.data,
+        dateOverrides: [...filtered, override].sort((a, b) =>
+          a.date.localeCompare(b.date)
+        ),
+      },
+      token
+    );
   },
 
-  async removeDateOverride(): Promise<ApiResponse<DoctorAvailabilityConfig>> {
-    unsupportedAvailabilityOperation("Date-specific override removal");
+  async removeDateOverride(
+    overrideId: string,
+    token?: string
+  ): Promise<ApiResponse<DoctorAvailabilityConfig>> {
+    const current = await this.getAvailability(token);
+    return this.saveAvailability(
+      {
+        ...current.data,
+        dateOverrides: current.data.dateOverrides.filter(
+          (item) => item.id !== overrideId
+        ),
+      },
+      token
+    );
   },
 
-  async addUnavailableDate(): Promise<ApiResponse<DoctorAvailabilityConfig>> {
-    unsupportedAvailabilityOperation("Unavailable/leave date configuration");
+  async addUnavailableDate(
+    entry: UnavailableDateEntry,
+    token?: string
+  ): Promise<ApiResponse<DoctorAvailabilityConfig>> {
+    const current = await this.getAvailability(token);
+    const exists = current.data.unavailableDates.some(
+      (item) => item.date === entry.date
+    );
+    const next = exists
+      ? current.data.unavailableDates.map((item) =>
+          item.date === entry.date ? entry : item
+        )
+      : [...current.data.unavailableDates, entry];
+
+    return this.saveAvailability(
+      {
+        ...current.data,
+        unavailableDates: next.sort((a, b) => a.date.localeCompare(b.date)),
+      },
+      token
+    );
   },
 
-  async removeUnavailableDate(): Promise<ApiResponse<DoctorAvailabilityConfig>> {
-    unsupportedAvailabilityOperation("Unavailable/leave date removal");
+  async removeUnavailableDate(
+    entryId: string,
+    token?: string
+  ): Promise<ApiResponse<DoctorAvailabilityConfig>> {
+    const current = await this.getAvailability(token);
+    return this.saveAvailability(
+      {
+        ...current.data,
+        unavailableDates: current.data.unavailableDates.filter(
+          (item) => item.id !== entryId
+        ),
+      },
+      token
+    );
+  },
+
+  async generateSlots(
+    days = 14,
+    startDate?: string,
+    token?: string
+  ): Promise<ApiResponse<GenerateSlotsResult>> {
+    const activeToken = requireToken(token);
+    const res = await apiClient.post<BackendGenerateSlotsResponse>(
+      AVAILABILITY_ENDPOINTS.generateSlots,
+      {
+        days,
+        start_date: startDate || undefined,
+      },
+      { token: activeToken }
+    );
+    return {
+      success: true,
+      message: `Generated ${res.created_count} bookable slot(s).`,
+      data: {
+        createdCount: res.created_count,
+        skippedCount: res.skipped_count,
+        slots: res.slots.map(mapBackendAvailabilitySlot),
+      },
+    };
   },
 };

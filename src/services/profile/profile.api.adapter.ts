@@ -16,6 +16,7 @@ import {
 
 const PROFILE_ENDPOINTS = {
   myProfile: "/doctors/me/profile",
+  onlineStatus: "/doctors/me/online-status",
 } as const;
 
 export const apiDoctorProfileAdapter: DoctorProfileAdapter = {
@@ -69,6 +70,8 @@ export const apiDoctorProfileAdapter: DoctorProfileAdapter = {
         experience_years: payload.yearsOfExperience,
         consultation_fee: payload.consultationFee,
         bio: payload.bio.trim(),
+        clinic_address: payload.hospitalAffiliation?.trim() || undefined,
+        is_online: payload.isAvailable,
       },
       { token: activeToken }
     );
@@ -80,15 +83,34 @@ export const apiDoctorProfileAdapter: DoctorProfileAdapter = {
     };
   },
 
-  async setAvailability(): Promise<ApiResponse<DoctorProfile>> {
-    throw new ApiClientError(
-      {
-        message:
-          "Profile availability toggle is not supported by the backend API. Manage bookable time slots in the Availability module.",
-        code: "UNSUPPORTED_FEATURE",
-        statusCode: 501,
-      },
-      501
+  async setAvailability(
+    isAvailable: boolean,
+    token?: string
+  ): Promise<ApiResponse<DoctorProfile>> {
+    const activeToken = token ?? getConfiguredAccessToken() ?? undefined;
+    if (!activeToken) {
+      throw new ApiClientError(
+        {
+          message: "Authentication credentials were not provided.",
+          code: "UNAUTHORIZED",
+          statusCode: 401,
+        },
+        401
+      );
+    }
+
+    const updated = await apiClient.patch<BackendDoctorProfileResponse>(
+      PROFILE_ENDPOINTS.onlineStatus,
+      { is_online: isAvailable },
+      { token: activeToken }
     );
+
+    return {
+      success: true,
+      message: updated.is_online
+        ? "Doctor status set to Online & Accepting Appointments."
+        : "Doctor status set to Offline.",
+      data: mapBackendDoctorProfile(updated),
+    };
   },
 };

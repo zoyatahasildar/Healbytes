@@ -57,11 +57,12 @@ class PrescriptionCancelRequest(BaseModel):
 
 
 class PrescriptionAmendRequest(BaseModel):
-    diagnosis: str = Field(..., min_length=2, max_length=2000)
+    status: PrescriptionStatus = PrescriptionStatus.ISSUED
+    diagnosis: Optional[str] = Field(default=None, min_length=2, max_length=2000)
     clinical_notes: Optional[str] = Field(default=None, max_length=3000)
-    investigation_refs: List[str] = Field(default_factory=list)
+    investigation_refs: Optional[List[str]] = None
     general_instructions: Optional[str] = Field(default=None, max_length=2000)
-    medicines: List[MedicineItem] = Field(..., min_length=1)
+    medicines: Optional[List[MedicineItem]] = Field(default=None, min_length=1)
     dosage_instructions: Optional[str] = Field(default=None, max_length=2000)
     duration: Optional[str] = Field(default=None, max_length=120)
     additional_notes: Optional[str] = Field(default=None, max_length=2000)

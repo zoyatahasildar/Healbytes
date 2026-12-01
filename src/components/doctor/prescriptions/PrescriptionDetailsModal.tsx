@@ -5,6 +5,7 @@ import {
   Ban,
   Calendar,
   CheckCircle2,
+  Download,
   Edit3,
   FileCheck2,
   GitBranch,
@@ -14,6 +15,7 @@ import {
   Stethoscope,
   User,
 } from "lucide-react";
+import { env } from "@/lib/env";
 import {
   canAmendPrescription,
   canCancelPrescription,
@@ -24,6 +26,7 @@ import {
 } from "@/lib/doctor-prescriptions.validators";
 import { formatDateOnly, formatDateTime } from "@/lib/formatters";
 import { doctorPrescriptionsService } from "@/services";
+import { downloadDoctorPrescriptionPdf } from "@/services/prescriptions/doctor-prescriptions.api.adapter";
 import type { DoctorPrescription, PrescriptionAuditEntry } from "@/types";
 import { Alert, Badge, Button, Input, Modal } from "@/components/ui";
 import { PrescriptionStatusBadge } from "./PrescriptionStatusBadge";
@@ -159,9 +162,45 @@ export function PrescriptionDetailsModal({
     }
   };
 
+  const handleDownloadPdf = async () => {
+    setActionError(null);
+    try {
+      const blob = await downloadDoctorPrescriptionPdf(
+        prescription.id,
+        authToken
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${prescription.prescriptionCode || `prescription-${prescription.id}`}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Unable to download prescription PDF right now."
+      );
+    }
+  };
+
   const footer = (
     <div className="hb-print-hidden flex w-full flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-2">
+        {!env.useMockAuth && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleDownloadPdf()}
+            disabled={Boolean(busyAction)}
+            leftIcon={<Download className="h-4 w-4" />}
+          >
+            Download PDF
+          </Button>
+        )}
+
         <Button
           variant="outline"
           size="sm"

@@ -97,6 +97,12 @@ export interface ListAvailabilitySlotsParams {
   slotDate?: string; // YYYY-MM-DD
 }
 
+export interface GenerateSlotsResult {
+  createdCount: number;
+  skippedCount: number;
+  slots: DoctorAvailabilitySlot[];
+}
+
 export interface DoctorAvailabilityAdapter {
   getAvailability(
     token?: string
@@ -157,4 +163,10 @@ export interface DoctorAvailabilityAdapter {
     doctorId: string,
     params?: ListAvailabilitySlotsParams
   ): Promise<ApiResponse<DoctorAvailabilitySlot[]>>;
+
+  generateSlots?(
+    days?: number,
+    startDate?: string,
+    token?: string
+  ): Promise<ApiResponse<GenerateSlotsResult>>;
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { FileText, Paperclip, ShieldAlert } from "lucide-react";
+import { Download, FileText, Paperclip, ShieldAlert } from "lucide-react";
+import { useAuth } from "@/hooks";
+import { env } from "@/lib/env";
 import {
   MEDICAL_RECORD_CATEGORY_META,
   filterPatientMedicalRecords,
@@ -9,17 +11,21 @@ import {
   isValidDocumentReference,
 } from "@/lib/doctor-patients.validators";
 import { formatDateTime } from "@/lib/formatters";
+import { medicalRecordsService } from "@/services";
 import type { MedicalRecordCategory, PatientMedicalRecord } from "@/types";
-import { Alert, Badge, Select } from "@/components/ui";
+import { Alert, Badge, Button, Select } from "@/components/ui";
 
 export interface MedicalRecordsSectionProps {
   records: PatientMedicalRecord[];
 }
 
 export function MedicalRecordsSection({ records }: MedicalRecordsSectionProps) {
+  const { token } = useAuth();
   const [selectedCategory, setSelectedCategory] = React.useState<
     MedicalRecordCategory | "all"
   >("all");
+  const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
+  const [downloadError, setDownloadError] = React.useState<string | null>(null);
 
   const categoryCounts = React.useMemo(() => {
     const map = new Map<MedicalRecordCategory, number>();
@@ -45,6 +51,27 @@ export function MedicalRecordsSection({ records }: MedicalRecordsSectionProps) {
     [records, selectedCategory]
   );
 
+  const handleDownload = async (record: PatientMedicalRecord) => {
+    if (!record.fileReference?.downloadEndpoint) return;
+    setDownloadError(null);
+    setDownloadingId(record.id);
+    try {
+      await medicalRecordsService.downloadFile(
+        record.fileReference.downloadEndpoint,
+        record.fileReference.fileName || `${record.title}.pdf`,
+        token
+      );
+    } catch (error) {
+      setDownloadError(
+        error instanceof Error
+          ? error.message
+          : "Unable to download medical document."
+      );
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   if (records.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center">
@@ -56,8 +83,8 @@ export function MedicalRecordsSection({ records }: MedicalRecordsSectionProps) {
           No medical records available
         </p>
         <p className="mt-1 text-xs text-slate-500">
-          Authorized laboratory, diagnostic, oncology, biopsy, histopathology,
-          and medication documents will appear here once shared or stored.
+          Authorized laboratory, diagnostic, imaging, biopsy, and medication
+          documents appear here once uploaded.
         </p>
       </div>
     );
@@ -84,12 +111,11 @@ export function MedicalRecordsSection({ records }: MedicalRecordsSectionProps) {
         </p>
       </div>
 
-      <Alert variant="info">
-        Document download and automated classification pipelines depend on
-        Member 3&apos;s storage and classification backend. Records without a
-        backend-assigned category are marked{" "}
-        <span className="font-semibold">Unclassified</span>.
-      </Alert>
+      {downloadError && (
+        <Alert variant="error" title="Download failed">
+          {downloadError}
+        </Alert>
+      )}
 
       {filteredRecords.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center">
@@ -172,10 +198,23 @@ export function MedicalRecordsSection({ records }: MedicalRecordsSectionProps) {
                             </span>
                           )}
                         </div>
-                        <span className="font-mono text-[11px] text-slate-400">
-                          Ref: {record.fileReference.documentId} • Storage sync
-                          pending
-                        </span>
+                        {!env.useMockAuth &&
+                        record.fileReference.downloadEndpoint ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            isLoading={downloadingId === record.id}
+                            onClick={() => void handleDownload(record)}
+                            leftIcon={<Download className="h-3.5 w-3.5" />}
+                          >
+                            Download File
+                          </Button>
+                        ) : (
+                          <span className="font-mono text-[11px] text-slate-400">
+                            Ref: {record.fileReference.documentId}
+                          </span>
+                        )}
                       </>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 text-amber-700">

@@ -479,7 +479,9 @@ describe("apiPatientAppointmentsAdapter", () => {
           role: "PATIENT",
         }),
       (err: unknown) =>
-        err instanceof TypeError && err.message === "Network unreachable"
+        err instanceof ApiClientError &&
+        err.code === "NETWORK_ERROR" &&
+        err.statusCode === 0
     );
   });
 

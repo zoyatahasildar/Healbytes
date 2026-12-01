@@ -10,12 +10,15 @@ import {
 import type {
   ApiResponse,
   BackendUserRole,
+  ChangePasswordRequest,
   DoctorAuthSession,
   DoctorLoginRequest,
   DoctorProfile,
   DoctorProfileSetupRequest,
   DoctorRegisterRequest,
+  ForgotPasswordRequest,
   ForgotPasswordResponse,
+  ResetPasswordRequest,
 } from "@/types";
 import type { DoctorAuthAdapter } from "./auth.adapter";
 
@@ -25,6 +28,9 @@ const AUTH_ENDPOINTS = {
   me: "/auth/me",
   refresh: "/auth/refresh",
   logout: "/auth/logout",
+  forgotPassword: "/auth/forgot-password",
+  resetPassword: "/auth/reset-password",
+  changePassword: "/auth/change-password",
   myProfile: "/doctors/me/profile",
 } as const;
 
@@ -169,16 +175,68 @@ export const apiDoctorAuthAdapter: DoctorAuthAdapter = {
     };
   },
 
-  async forgotPassword(): Promise<ApiResponse<ForgotPasswordResponse>> {
-    throw new ApiClientError(
-      {
-        message:
-          "Password reset is not connected to a backend capability yet. Please contact a HealBytes administrator for account recovery.",
-        code: "UNSUPPORTED_FEATURE",
-        statusCode: 501,
-      },
-      501
+  async forgotPassword(
+    payload: ForgotPasswordRequest
+  ): Promise<ApiResponse<ForgotPasswordResponse>> {
+    const res = await apiClient.post<BackendMessageResponse>(
+      AUTH_ENDPOINTS.forgotPassword,
+      { email: payload.email.trim().toLowerCase() },
+      { skipAuthRefresh: true }
     );
+    return {
+      success: Boolean(res?.success ?? true),
+      message: res?.message,
+      data: {
+        email: payload.email.trim().toLowerCase(),
+        sentAt: new Date().toISOString(),
+      },
+    };
+  },
+
+  async resetPassword(payload: ResetPasswordRequest): Promise<ApiResponse<null>> {
+    const res = await apiClient.post<BackendMessageResponse>(
+      AUTH_ENDPOINTS.resetPassword,
+      {
+        token: payload.token.trim(),
+        new_password: payload.newPassword,
+      },
+      { skipAuthRefresh: true }
+    );
+    return {
+      success: Boolean(res?.success ?? true),
+      message: res?.message || "Password reset successfully.",
+      data: null,
+    };
+  },
+
+  async changePassword(
+    payload: ChangePasswordRequest,
+    token?: string
+  ): Promise<ApiResponse<null>> {
+    const activeToken = token ?? getConfiguredAccessToken() ?? undefined;
+    if (!activeToken) {
+      throw new ApiClientError(
+        {
+          message: "Authentication credentials were not provided.",
+          code: "UNAUTHORIZED",
+          statusCode: 401,
+        },
+        401
+      );
+    }
+    const res = await apiClient.post<BackendMessageResponse>(
+      AUTH_ENDPOINTS.changePassword,
+      {
+        current_password: payload.currentPassword,
+        new_password: payload.newPassword,
+      },
+      { token: activeToken }
+    );
+    return {
+      success: Boolean(res?.success ?? true),
+      message: res?.message || "Password updated successfully.",
+      data: null,
+    };
   },
 
   async completeProfileSetup(

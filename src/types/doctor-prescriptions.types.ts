@@ -82,6 +82,7 @@ export interface DoctorPrescription {
 
 export interface SavePrescriptionPayload {
   patientId: string;
+  appointmentId?: string;
   diagnosis: string;
   clinicalNotes?: string;
   investigationRefs: string[];

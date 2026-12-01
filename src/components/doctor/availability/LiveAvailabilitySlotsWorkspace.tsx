@@ -71,7 +71,13 @@ function getStatusBadgeProps(status: AvailabilitySlotStatus): {
   }
 }
 
-export function LiveAvailabilitySlotsWorkspace() {
+export interface LiveAvailabilitySlotsWorkspaceProps {
+  embedded?: boolean;
+}
+
+export function LiveAvailabilitySlotsWorkspace({
+  embedded = false,
+}: LiveAvailabilitySlotsWorkspaceProps = {}) {
   const { token } = useAuth();
   const today = React.useMemo(() => getTodayDateInTimezone(), []);
 
@@ -306,19 +312,21 @@ export function LiveAvailabilitySlotsWorkspace() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Availability"
-        description="Create, update, block, and delete individual bookable consultation slots."
-        actions={
-          <Link
-            href={DOCTOR_ROUTES.dashboard}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to Dashboard
-          </Link>
-        }
-      />
+      {!embedded && (
+        <PageHeader
+          title="Availability"
+          description="Create, update, block, and delete individual bookable consultation slots."
+          actions={
+            <Link
+              href={DOCTOR_ROUTES.dashboard}
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back to Dashboard
+            </Link>
+          }
+        />
+      )}
 
       <Alert variant="info" title="Slot-Based Backend Scheduling">
         Live backend integration manages individual date and time slots (

@@ -48,3 +48,13 @@ export interface ForgotPasswordResponse {
   email: string;
   sentAt: string;
 }
+
+export interface ResetPasswordRequest {
+  token: string;
+  newPassword: string;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}

@@ -42,6 +42,7 @@ const STATUS_BADGE_MAP: Record<
 > = {
   PENDING: { label: "Pending Approval", variant: "warning" },
   APPROVED: { label: "Approved", variant: "success" },
+  IN_PROGRESS: { label: "In Progress", variant: "primary" },
   RESCHEDULE_REQUESTED: { label: "Reschedule Requested", variant: "info" },
   RESCHEDULED: { label: "Rescheduled", variant: "primary" },
   REJECTED: { label: "Rejected", variant: "danger" },
@@ -50,7 +51,7 @@ const STATUS_BADGE_MAP: Record<
 };
 
 const MEETING_ALLOWED_STATUSES: ReadonlySet<PatientAppointmentStatus> = new Set(
-  ["APPROVED", "RESCHEDULED"]
+  ["APPROVED", "IN_PROGRESS", "RESCHEDULED"]
 );
 
 function isSafeExternalUrl(url: string | null): url is string {

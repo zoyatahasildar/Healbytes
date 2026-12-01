@@ -12,6 +12,7 @@ export const UPCOMING_PATIENT_APPOINTMENT_STATUSES: ReadonlySet<PatientAppointme
   new Set<PatientAppointmentStatus>([
     "PENDING",
     "APPROVED",
+    "IN_PROGRESS",
     "RESCHEDULE_REQUESTED",
     "RESCHEDULED",
   ]);

@@ -73,6 +73,10 @@ export interface DoctorAppointment extends AppointmentSummary {
   meetingUrl?: string;
   proposedRescheduleAt?: string;
   statusReason?: string;
+  startedAt?: string;
+  completedAt?: string;
+  consultationNotes?: string;
+  clinicalAssessment?: string;
   authorizedRecords: AuthorizedMedicalRecordRef[];
   statusHistory: AppointmentStatusHistoryEntry[];
   createdAt: string;
@@ -168,8 +172,25 @@ export interface DoctorAppointmentsAdapter {
 
   completeAppointment(
     appointmentId: string,
-    token?: string
+    token?: string,
+    notes?: { consultationNotes?: string; clinicalAssessment?: string }
   ): Promise<ApiResponse<AppointmentActionResult>>;
+
+  listConsultations?(
+    token?: string
+  ): Promise<ApiResponse<DoctorAppointment[]>>;
+
+  updateMeetingLink?(
+    appointmentId: string,
+    meetingLink: string,
+    token?: string
+  ): Promise<ApiResponse<DoctorAppointment>>;
+
+  updateConsultationNotes?(
+    appointmentId: string,
+    notes: { consultationNotes?: string; clinicalAssessment?: string },
+    token?: string
+  ): Promise<ApiResponse<DoctorAppointment>>;
 
   cancelAppointment(
     appointmentId: string,

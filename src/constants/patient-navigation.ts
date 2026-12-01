@@ -1,10 +1,12 @@
 import {
+  Bell,
   CalendarCheck,
   CreditCard,
   FileText,
   FolderHeart,
   LayoutDashboard,
   MessageSquare,
+  Settings,
   Stethoscope,
   UserCircle,
 } from "lucide-react";
@@ -61,24 +63,32 @@ export const PATIENT_NAV_GROUPS: PatientNavGroup[] = [
         href: PATIENT_ROUTES.records,
         icon: FolderHeart,
         description: "Lab reports, imaging documents, and uploaded health files",
-        disabled: true,
-        comingSoon: true,
+        disabled: false,
+        comingSoon: false,
       },
       {
         label: "Prescriptions",
         href: PATIENT_ROUTES.prescriptions,
         icon: FileText,
         description: "Digital prescriptions, dosage plans, and doctor notes",
-        disabled: true,
-        comingSoon: true,
+        disabled: false,
+        comingSoon: false,
       },
       {
         label: "Messages",
         href: PATIENT_ROUTES.messages,
         icon: MessageSquare,
         description: "Secure conversations with your doctors",
-        disabled: true,
-        comingSoon: true,
+        disabled: false,
+        comingSoon: false,
+      },
+      {
+        label: "Notifications",
+        href: PATIENT_ROUTES.notifications,
+        icon: Bell,
+        description: "Appointment updates, prescriptions, and billing alerts",
+        disabled: false,
+        comingSoon: false,
       },
     ],
   },
@@ -90,14 +100,22 @@ export const PATIENT_NAV_GROUPS: PatientNavGroup[] = [
         href: PATIENT_ROUTES.payments,
         icon: CreditCard,
         description: "Consultation payments, transaction statuses, and receipts",
-        disabled: true,
-        comingSoon: true,
+        disabled: false,
+        comingSoon: false,
       },
       {
         label: "Profile",
         href: PATIENT_ROUTES.profile,
         icon: UserCircle,
         description: "Personal details, blood group, and emergency contact",
+      },
+      {
+        label: "Account Settings",
+        href: PATIENT_ROUTES.settings,
+        icon: Settings,
+        description: "Password security and portal session controls",
+        disabled: false,
+        comingSoon: false,
       },
     ],
   },
@@ -125,31 +143,43 @@ export const PATIENT_PAGE_META: Record<string, PatientPageMeta> = {
   [PATIENT_ROUTES.records]: {
     title: "Medical Records",
     subtitle:
-      "Review uploaded test results, clinical documents, and diagnostic files.",
-    implemented: false,
+      "Upload and review test results, clinical documents, and diagnostic files.",
+    implemented: true,
   },
   [PATIENT_ROUTES.prescriptions]: {
     title: "Prescriptions",
     subtitle:
-      "View issued medications, dosage guidance, and downloadable summaries.",
-    implemented: false,
+      "View issued medications, dosage guidance, and downloadable PDF summaries.",
+    implemented: true,
   },
   [PATIENT_ROUTES.messages]: {
     title: "Messages",
     subtitle:
       "Communicate directly with your care team regarding consultations.",
-    implemented: false,
+    implemented: true,
+  },
+  [PATIENT_ROUTES.notifications]: {
+    title: "Notifications",
+    subtitle:
+      "Review alerts for appointments, prescriptions, records, and payments.",
+    implemented: true,
   },
   [PATIENT_ROUTES.payments]: {
     title: "Payments",
     subtitle:
-      "Review consultation billing history and payment verification status.",
-    implemented: false,
+      "Complete pending consultation fees and review payment receipts.",
+    implemented: true,
   },
   [PATIENT_ROUTES.profile]: {
     title: "Patient Profile",
     subtitle:
       "Manage personal health information, address, and emergency contacts.",
+    implemented: true,
+  },
+  [PATIENT_ROUTES.settings]: {
+    title: "Account Settings",
+    subtitle:
+      "Manage password security and active Patient Portal session settings.",
     implemented: true,
   },
 };

@@ -37,6 +37,7 @@ const VALID_APPOINTMENT_STATUSES: ReadonlySet<PatientAppointmentStatus> =
   new Set([
     "PENDING",
     "APPROVED",
+    "IN_PROGRESS",
     "REJECTED",
     "RESCHEDULE_REQUESTED",
     "RESCHEDULED",

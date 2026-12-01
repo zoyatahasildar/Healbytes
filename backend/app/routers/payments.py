@@ -1,9 +1,11 @@
 from decimal import Decimal
+import uuid
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, Request, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.dependencies import require_doctor, require_patient
 from app.core.exceptions import (
     BadRequestException,
@@ -22,6 +24,7 @@ from app.schemas.payment import (
     CreatePaymentOrderResponse,
     DoctorEarningsSummary,
     PaymentResponse,
+    SimulatePaymentRequest,
     VerifyPaymentRequest,
 )
 from app.services.email_service import email_service
@@ -200,6 +203,68 @@ def verify_payment(
         appointment_id=payment.appointment_id,
     )
 
+    return PaymentResponse.model_validate(payment)
+
+
+@router.post(
+    "/payments/simulate-complete",
+    response_model=PaymentResponse,
+    summary="Complete a development-mode simulated test payment when Razorpay keys are not configured",
+)
+def simulate_complete_payment(
+    payload: SimulatePaymentRequest,
+    current_user: User = Depends(require_patient),
+    db: Session = Depends(get_db),
+) -> PaymentResponse:
+    if settings.APP_ENV not in ("development", "test") or settings.is_razorpay_configured:
+        raise ForbiddenException(
+            "Simulated payment completion is disabled when a live gateway or non-development environment is active."
+        )
+
+    payment = (
+        db.query(Payment)
+        .filter(
+            Payment.appointment_id == payload.appointment_id,
+            Payment.gateway_order_id == payload.razorpay_order_id,
+            Payment.patient_id == current_user.id,
+        )
+        .first()
+    )
+    if not payment:
+        raise NotFoundException("Matching payment order not found.")
+    if payment.status == PaymentStatus.SUCCESS:
+        raise ConflictException("Payment has already been verified.")
+
+    sim_payment_id = f"pay_dev_{uuid.uuid4().hex[:14]}"
+    sim_sig = payment_service.generate_expected_signature(
+        payload.razorpay_order_id, sim_payment_id
+    )
+    payment.gateway_payment_id = sim_payment_id
+    payment.gateway_signature = sim_sig
+    payment.payment_method = payload.payment_method or "upi_test"
+    payment.status = PaymentStatus.SUCCESS
+    payment.paid_at = payment_service.utc_now()
+
+    create_notification(
+        db=db,
+        user_id=current_user.id,
+        title="Payment Successful",
+        message=f"Test payment of {payment.currency} {payment.amount} for Appointment #{payment.appointment_id} succeeded.",
+        notification_type="PAYMENT_SUCCESS",
+        related_entity_id=payment.id,
+        related_entity_type="payment",
+    )
+    create_notification(
+        db=db,
+        user_id=payment.doctor_id,
+        title="Consultation Payment Received",
+        message=f"{current_user.full_name} completed test payment of {payment.currency} {payment.amount} for Appointment #{payment.appointment_id}.",
+        notification_type="PAYMENT_RECEIVED",
+        related_entity_id=payment.id,
+        related_entity_type="payment",
+    )
+    db.commit()
+    db.refresh(payment)
     return PaymentResponse.model_validate(payment)
 
 

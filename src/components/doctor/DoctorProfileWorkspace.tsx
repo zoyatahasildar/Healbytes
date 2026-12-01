@@ -104,16 +104,12 @@ export function DoctorProfileWorkspace() {
   }, [values.specialization]);
 
   const isDirty = React.useMemo(() => {
-    if (env.useMockAuth && isAvailable !== Boolean(savedProfile?.isAvailable)) {
+    if (isAvailable !== Boolean(savedProfile?.isAvailable)) {
       return true;
     }
     const editableFields = (
       Object.keys(baselineValues) as DoctorProfileUpdateField[]
-    ).filter(
-      (key) =>
-        env.useMockAuth ||
-        (key !== "licenseNumber" && key !== "hospitalAffiliation")
-    );
+    ).filter((key) => env.useMockAuth || key !== "licenseNumber");
     return editableFields.some((key) => values[key] !== baselineValues[key]);
   }, [baselineValues, isAvailable, savedProfile?.isAvailable, values]);
 
@@ -289,35 +285,21 @@ export function DoctorProfileWorkspace() {
             </div>
           </div>
 
-          {env.useMockAuth ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <Badge variant={isAvailable ? "teal" : "neutral"} dot>
-                {isAvailable ? "Accepting Consultations" : "Availability Paused"}
-              </Badge>
-              <Button
-                type="button"
-                variant={isAvailable ? "outline" : "secondary"}
-                size="sm"
-                isLoading={isTogglingAvailability}
-                disabled={isSaving}
-                onClick={handleToggleAvailability}
-              >
-                {isAvailable ? "Pause Availability" : "Go Online"}
-              </Button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <Badge variant={isAvailable ? "teal" : "neutral"} dot>
-                {isAvailable ? "Upcoming Slots Open" : "No Upcoming Slots"}
-              </Badge>
-              <Link
-                href={DOCTOR_ROUTES.availability}
-                className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-              >
-                Manage Availability
-              </Link>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge variant={isAvailable ? "teal" : "neutral"} dot>
+              {isAvailable ? "Online & Accepting" : "Offline"}
+            </Badge>
+            <Button
+              type="button"
+              variant={isAvailable ? "outline" : "secondary"}
+              size="sm"
+              isLoading={isTogglingAvailability}
+              disabled={isSaving}
+              onClick={handleToggleAvailability}
+            >
+              {isAvailable ? "Go Offline" : "Go Online"}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -447,25 +429,16 @@ export function DoctorProfileWorkspace() {
                 />
 
                 <Input
-                  label="Clinic / Hospital Affiliation"
+                  label="Clinic / Hospital Address"
                   name="hospitalAffiliation"
                   value={values.hospitalAffiliation}
                   onChange={(e) =>
                     updateField("hospitalAffiliation", e.target.value)
                   }
-                  placeholder={
-                    env.useMockAuth
-                      ? "Optional primary hospital or clinic"
-                      : "Not supported by backend"
-                  }
-                  hint={
-                    env.useMockAuth
-                      ? undefined
-                      : "Not persisted by the current backend profile API."
-                  }
+                  placeholder="Optional primary hospital or clinic address"
                   leftAddon={<Building2 className="h-4 w-4" />}
                   error={fieldErrors.hospitalAffiliation}
-                  disabled={isSaving || !env.useMockAuth}
+                  disabled={isSaving}
                 />
 
                 <Input

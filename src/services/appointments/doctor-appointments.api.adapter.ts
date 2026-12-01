@@ -41,11 +41,19 @@ export const APPOINTMENTS_ENDPOINTS = {
     `/appointments/${encodeURIComponent(appointmentId)}/reschedule`,
   complete: (appointmentId: string) =>
     `/appointments/${encodeURIComponent(appointmentId)}/complete`,
+  start: (appointmentId: string) =>
+    `/appointments/${encodeURIComponent(appointmentId)}/start`,
+  meetingLink: (appointmentId: string) =>
+    `/appointments/${encodeURIComponent(appointmentId)}/meeting-link`,
+  notes: (appointmentId: string) =>
+    `/appointments/${encodeURIComponent(appointmentId)}/notes`,
+  consultations: "/doctors/me/consultations",
 } as const;
 
 type BackendAppointmentStatus =
   | "PENDING"
   | "APPROVED"
+  | "IN_PROGRESS"
   | "REJECTED"
   | "RESCHEDULE_REQUESTED"
   | "RESCHEDULED"
@@ -76,6 +84,10 @@ interface BackendAppointmentResponse {
   rejection_reason?: string | null;
   reschedule_requested_date?: string | null;
   reschedule_requested_time?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  consultation_notes?: string | null;
+  clinical_assessment?: string | null;
   patient?: BackendAppointmentParticipant | null;
   doctor?: BackendAppointmentParticipant | null;
   created_at: string;
@@ -85,6 +97,7 @@ interface BackendAppointmentResponse {
 const STATUS_MAP: Record<BackendAppointmentStatus, AppointmentStatus> = {
   PENDING: "scheduled",
   APPROVED: "confirmed",
+  IN_PROGRESS: "in_progress",
   REJECTED: "rejected",
   RESCHEDULE_REQUESTED: "reschedule_requested",
   RESCHEDULED: "rescheduled",
@@ -173,6 +186,10 @@ function mapBackendAppointment(
     meetingUrl: validMeetingUrl,
     proposedRescheduleAt,
     statusReason: appt.rejection_reason?.trim() || undefined,
+    startedAt: appt.started_at ?? undefined,
+    completedAt: appt.completed_at ?? undefined,
+    consultationNotes: appt.consultation_notes?.trim() || undefined,
+    clinicalAssessment: appt.clinical_assessment?.trim() || undefined,
     authorizedRecords: [],
     statusHistory: [
       {
@@ -387,26 +404,44 @@ export const apiDoctorAppointmentsAdapter: DoctorAppointmentsAdapter = {
     };
   },
 
-  async startConsultation(): Promise<ApiResponse<AppointmentActionResult>> {
-    throw new ApiClientError(
-      {
-        message:
-          "In-progress consultation status is not supported by the backend API. Join using the backend meeting link once approved, then mark the appointment completed.",
-        code: "UNSUPPORTED_FEATURE",
-        statusCode: 501,
-      },
-      501
-    );
-  },
-
-  async completeAppointment(
+  async startConsultation(
     appointmentId: string,
     token?: string
   ): Promise<ApiResponse<AppointmentActionResult>> {
     const activeToken = requireToken(token);
     const raw = await apiClient.post<BackendAppointmentResponse>(
-      APPOINTMENTS_ENDPOINTS.complete(appointmentId),
+      APPOINTMENTS_ENDPOINTS.start(appointmentId),
       undefined,
+      { token: activeToken }
+    );
+    const appointment = mapBackendAppointment(raw);
+
+    return {
+      success: true,
+      message: "Consultation started.",
+      data: {
+        appointment,
+        notificationDispatched: true,
+        notificationNotice:
+          "Consultation marked in progress. Patient notification triggered.",
+      },
+    };
+  },
+
+  async completeAppointment(
+    appointmentId: string,
+    token?: string,
+    notes?: { consultationNotes?: string; clinicalAssessment?: string }
+  ): Promise<ApiResponse<AppointmentActionResult>> {
+    const activeToken = requireToken(token);
+    const raw = await apiClient.post<BackendAppointmentResponse>(
+      APPOINTMENTS_ENDPOINTS.complete(appointmentId),
+      notes
+        ? {
+            consultation_notes: notes.consultationNotes?.trim() || null,
+            clinical_assessment: notes.clinicalAssessment?.trim() || null,
+          }
+        : undefined,
       { token: activeToken }
     );
     const appointment = mapBackendAppointment(raw);
@@ -420,6 +455,59 @@ export const apiDoctorAppointmentsAdapter: DoctorAppointmentsAdapter = {
         notificationNotice:
           "Appointment marked as completed. Patient notified.",
       },
+    };
+  },
+
+  async listConsultations(
+    token?: string
+  ): Promise<ApiResponse<DoctorAppointment[]>> {
+    const activeToken = requireToken(token);
+    const rawList = await apiClient.get<BackendAppointmentResponse[]>(
+      APPOINTMENTS_ENDPOINTS.consultations,
+      { token: activeToken }
+    );
+    return {
+      success: true,
+      data: rawList.map(mapBackendAppointment),
+    };
+  },
+
+  async updateMeetingLink(
+    appointmentId: string,
+    meetingLink: string,
+    token?: string
+  ): Promise<ApiResponse<DoctorAppointment>> {
+    const activeToken = requireToken(token);
+    const raw = await apiClient.patch<BackendAppointmentResponse>(
+      APPOINTMENTS_ENDPOINTS.meetingLink(appointmentId),
+      { meeting_link: meetingLink.trim() },
+      { token: activeToken }
+    );
+    return {
+      success: true,
+      message: "Virtual meeting link updated.",
+      data: mapBackendAppointment(raw),
+    };
+  },
+
+  async updateConsultationNotes(
+    appointmentId: string,
+    notes: { consultationNotes?: string; clinicalAssessment?: string },
+    token?: string
+  ): Promise<ApiResponse<DoctorAppointment>> {
+    const activeToken = requireToken(token);
+    const raw = await apiClient.patch<BackendAppointmentResponse>(
+      APPOINTMENTS_ENDPOINTS.notes(appointmentId),
+      {
+        consultation_notes: notes.consultationNotes?.trim() || null,
+        clinical_assessment: notes.clinicalAssessment?.trim() || null,
+      },
+      { token: activeToken }
+    );
+    return {
+      success: true,
+      message: "Consultation notes saved.",
+      data: mapBackendAppointment(raw),
     };
   },
 

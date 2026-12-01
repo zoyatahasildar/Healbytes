@@ -5,6 +5,7 @@ import {
   FileText,
   LayoutDashboard,
   MessageSquare,
+  Settings,
   Stethoscope,
   UserCircle,
   Users,
@@ -87,6 +88,12 @@ export const DOCTOR_NAV_GROUPS: NavGroup[] = [
         icon: UserCircle,
         description: "Doctor credentials, specialty, and practice settings",
       },
+      {
+        label: "Account Settings",
+        href: DOCTOR_ROUTES.settings,
+        icon: Settings,
+        description: "Password security and portal session preferences",
+      },
     ],
   },
 ];
@@ -134,5 +141,9 @@ export const DOCTOR_PAGE_META: Record<
   [DOCTOR_ROUTES.profile]: {
     title: "Doctor Profile",
     subtitle: "Update your clinical bio, medical credentials, and fees.",
+  },
+  [DOCTOR_ROUTES.settings]: {
+    title: "Account Settings",
+    subtitle: "Manage password security and active portal session settings.",
   },
 };

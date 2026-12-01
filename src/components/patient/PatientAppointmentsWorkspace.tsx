@@ -87,6 +87,7 @@ const STATUS_FILTER_OPTIONS: SelectOption[] = [
   { value: "ALL", label: "All Statuses" },
   { value: "PENDING", label: "Pending Approval" },
   { value: "APPROVED", label: "Approved" },
+  { value: "IN_PROGRESS", label: "In Progress" },
   { value: "RESCHEDULE_REQUESTED", label: "Reschedule Requested" },
   { value: "RESCHEDULED", label: "Rescheduled" },
   { value: "COMPLETED", label: "Completed" },

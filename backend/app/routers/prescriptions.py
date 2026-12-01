@@ -389,11 +389,11 @@ def cancel_prescription(
     "/prescriptions/{prescription_id}/amend",
     response_model=PrescriptionResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Create an amended issued prescription superseding an issued prescription",
+    summary="Create an amended prescription (draft when body omitted, or issued) superseding an issued prescription",
 )
 def amend_prescription(
     prescription_id: int,
-    payload: PrescriptionAmendRequest,
+    payload: Optional[PrescriptionAmendRequest] = Body(default=None),
     current_user: User = Depends(require_doctor),
     db: Session = Depends(get_db),
 ) -> PrescriptionResponse:
@@ -411,26 +411,65 @@ def amend_prescription(
         raise ConflictException("Draft prescriptions should be edited directly before issuing.")
 
     now = datetime.now(timezone.utc)
+    target_status = payload.status if payload else PrescriptionStatus.DRAFT
+    is_issued = target_status == PrescriptionStatus.ISSUED
     note = (
         payload.amendment_note.strip()
-        if payload.amendment_note
+        if payload and payload.amendment_note
         else f"Supersedes {original.prescription_code or f'RX-{original.id:06d}'}"
+    )
+
+    diagnosis = payload.diagnosis.strip() if payload and payload.diagnosis else original.diagnosis
+    medicines = (
+        [m.model_dump() for m in payload.medicines]
+        if payload and payload.medicines
+        else list(original.medicines or [])
+    )
+    clinical_notes = (
+        payload.clinical_notes
+        if payload and payload.clinical_notes is not None
+        else original.clinical_notes
+    )
+    investigation_refs = (
+        payload.investigation_refs
+        if payload and payload.investigation_refs is not None
+        else list(original.investigation_refs or [])
+    )
+    general_instructions = (
+        payload.general_instructions
+        if payload and payload.general_instructions is not None
+        else original.general_instructions
+    )
+    dosage_instructions = (
+        payload.dosage_instructions
+        if payload and payload.dosage_instructions is not None
+        else (general_instructions or original.dosage_instructions)
+    )
+    duration = (
+        payload.duration
+        if payload and payload.duration is not None
+        else original.duration
+    )
+    additional_notes = (
+        payload.additional_notes
+        if payload and payload.additional_notes is not None
+        else (clinical_notes or original.additional_notes)
     )
 
     amended = Prescription(
         doctor_id=current_user.id,
         patient_id=original.patient_id,
         appointment_id=original.appointment_id,
-        status=PrescriptionStatus.ISSUED.value,
-        diagnosis=payload.diagnosis.strip(),
-        clinical_notes=payload.clinical_notes,
-        investigation_refs=payload.investigation_refs,
-        general_instructions=payload.general_instructions,
-        medicines=[m.model_dump() for m in payload.medicines],
-        dosage_instructions=payload.dosage_instructions or payload.general_instructions,
-        duration=payload.duration,
-        additional_notes=payload.additional_notes or payload.clinical_notes,
-        issued_at=now,
+        status=target_status.value,
+        diagnosis=diagnosis,
+        clinical_notes=clinical_notes,
+        investigation_refs=investigation_refs,
+        general_instructions=general_instructions,
+        medicines=medicines,
+        dosage_instructions=dosage_instructions,
+        duration=duration,
+        additional_notes=additional_notes,
+        issued_at=now if is_issued else None,
         supersedes_prescription_id=original.id,
         audit_log=_append_rx_audit(
             [],
@@ -449,10 +488,10 @@ def amend_prescription(
         action="PRESCRIPTION_AMENDED",
         entity_type="prescription",
         entity_id=amended.id,
-        details={"supersedes_prescription_id": original.id},
+        details={"supersedes_prescription_id": original.id, "status": target_status.value},
     )
 
-    if original.patient:
+    if is_issued and original.patient:
         create_notification(
             db=db,
             user_id=original.patient.id,

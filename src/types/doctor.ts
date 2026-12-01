@@ -20,6 +20,7 @@ export interface DoctorProfile {
   bio?: string;
   avatarUrl?: string;
   isAvailable: boolean;
+  isOnline?: boolean;
   isVerified: boolean;
   isProfileComplete: boolean;
 }

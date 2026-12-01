@@ -206,4 +206,22 @@ export const mockDoctorAuthAdapter: DoctorAuthAdapter = {
       data: null,
     };
   },
+
+  async resetPassword(): Promise<ApiResponse<null>> {
+    await mockDelay(250);
+    return {
+      success: true,
+      message: "Password reset completed in mock mode.",
+      data: null,
+    };
+  },
+
+  async changePassword(): Promise<ApiResponse<null>> {
+    await mockDelay(250);
+    return {
+      success: true,
+      message: "Password updated in mock mode.",
+      data: null,
+    };
+  },
 };

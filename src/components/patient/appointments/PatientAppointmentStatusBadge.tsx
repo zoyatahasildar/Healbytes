@@ -8,6 +8,7 @@ export const PATIENT_APPOINTMENT_STATUS_META: Record<
 > = {
   PENDING: { label: "Pending Approval", variant: "warning" },
   APPROVED: { label: "Approved", variant: "success" },
+  IN_PROGRESS: { label: "In Progress", variant: "primary" },
   RESCHEDULE_REQUESTED: { label: "Reschedule Requested", variant: "info" },
   RESCHEDULED: { label: "Rescheduled", variant: "primary" },
   COMPLETED: { label: "Completed", variant: "teal" },

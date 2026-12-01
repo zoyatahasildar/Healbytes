@@ -13,6 +13,7 @@ export const DOCTOR_ROUTES = {
   prescriptions: "/doctor/prescriptions",
   earnings: "/doctor/earnings",
   notifications: "/doctor/notifications",
+  settings: "/doctor/settings",
 } as const;
 
 export type DoctorRoutePath =

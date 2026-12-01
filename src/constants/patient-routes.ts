@@ -6,8 +6,10 @@ export const PATIENT_ROUTES = {
   prescriptions: "/patient/prescriptions",
   records: "/patient/records",
   messages: "/patient/messages",
+  notifications: "/patient/notifications",
   payments: "/patient/payments",
   profile: "/patient/profile",
+  settings: "/patient/settings",
   doctors: "/doctors",
 } as const;
 
