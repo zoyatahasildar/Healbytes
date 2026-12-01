@@ -106,6 +106,20 @@ export function DoctorPatientsWorkspace() {
     string | null
   >(null);
 
+  React.useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active || typeof window === "undefined") return;
+      const initialSearch = new URLSearchParams(window.location.search).get("search");
+      if (initialSearch) {
+        setSearchQuery(initialSearch);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const reloadPatients = React.useCallback(async () => {
     setIsInitialLoading(true);
     setLoadError(null);

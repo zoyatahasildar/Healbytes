@@ -35,7 +35,9 @@ import {
 import {
   doctorAppointmentsService,
   doctorAvailabilityService,
+  doctorPatientsService,
   doctorProfileService,
+  paymentsService,
 } from "@/services";
 import type {
   DoctorAppointment,
@@ -79,6 +81,12 @@ export function DashboardOverviewShell() {
   );
   const [availability, setAvailability] =
     React.useState<DoctorAvailabilityConfig | null>(null);
+  const [patientTotal, setPatientTotal] = React.useState<number | null>(null);
+  const [earningsSummary, setEarningsSummary] = React.useState<{
+    totalEarnings: number;
+    currency: string;
+    totalTransactions: number;
+  } | null>(null);
 
   const [isInitialLoading, setIsInitialLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -110,20 +118,35 @@ export function DashboardOverviewShell() {
     setLoadError(null);
 
     try {
-      const [apptsRes, availRes, profileRes] = await Promise.all([
-        doctorAppointmentsService.listAppointments(
-          undefined,
-          token ?? undefined
-        ),
-        doctorAvailabilityService.getAvailability(token ?? undefined),
-        doctorProfileService.getProfile(token ?? undefined).catch(() => null),
-      ]);
+      const [apptsRes, availRes, profileRes, patientsRes, earningsRes] =
+        await Promise.all([
+          doctorAppointmentsService.listAppointments(
+            undefined,
+            token ?? undefined
+          ),
+          doctorAvailabilityService.getAvailability(token ?? undefined),
+          doctorProfileService.getProfile(token ?? undefined).catch(() => null),
+          doctorPatientsService
+            .listPatients(undefined, token ?? undefined)
+            .catch(() => null),
+          paymentsService.getDoctorEarnings(token).catch(() => null),
+        ]);
 
       setAppointments(apptsRes.data);
       setAvailability(availRes.data);
       if (profileRes?.data) {
         setProfile(profileRes.data);
         syncRef.current(profileRes.data);
+      }
+      if (patientsRes?.data) {
+        setPatientTotal(patientsRes.data.total ?? patientsRes.data.items.length);
+      }
+      if (earningsRes?.data) {
+        setEarningsSummary({
+          totalEarnings: earningsRes.data.totalEarnings,
+          currency: earningsRes.data.currency,
+          totalTransactions: earningsRes.data.totalSuccessfulPayments,
+        });
       }
     } catch (error) {
       setLoadError(
@@ -142,14 +165,19 @@ export function DashboardOverviewShell() {
 
     async function hydrateDashboard() {
       try {
-        const [apptsRes, availRes, profileRes] = await Promise.all([
-          doctorAppointmentsService.listAppointments(
-            undefined,
-            token ?? undefined
-          ),
-          doctorAvailabilityService.getAvailability(token ?? undefined),
-          doctorProfileService.getProfile(token ?? undefined).catch(() => null),
-        ]);
+        const [apptsRes, availRes, profileRes, patientsRes, earningsRes] =
+          await Promise.all([
+            doctorAppointmentsService.listAppointments(
+              undefined,
+              token ?? undefined
+            ),
+            doctorAvailabilityService.getAvailability(token ?? undefined),
+            doctorProfileService.getProfile(token ?? undefined).catch(() => null),
+            doctorPatientsService
+              .listPatients(undefined, token ?? undefined)
+              .catch(() => null),
+            paymentsService.getDoctorEarnings(token).catch(() => null),
+          ]);
 
         if (!active) return;
         setAppointments(apptsRes.data);
@@ -157,6 +185,18 @@ export function DashboardOverviewShell() {
         if (profileRes?.data) {
           setProfile(profileRes.data);
           syncRef.current(profileRes.data);
+        }
+        if (patientsRes?.data) {
+          setPatientTotal(
+            patientsRes.data.total ?? patientsRes.data.items.length
+          );
+        }
+        if (earningsRes?.data) {
+          setEarningsSummary({
+            totalEarnings: earningsRes.data.totalEarnings,
+            currency: earningsRes.data.currency,
+            totalTransactions: earningsRes.data.totalSuccessfulPayments,
+          });
         }
         setLoadError(null);
       } catch (error) {
@@ -598,10 +638,9 @@ export function DashboardOverviewShell() {
 
       {env.useMockAuth && (
         <Alert variant="info" title="Mock Overview Data Active">
-          Appointment, availability, and profile metrics reflect live local mock
-          records. Total patient roster and consultation earnings remain{" "}
-          <span className="font-semibold">Unavailable</span> until Member
-          3&apos;s Patients and Billing APIs are connected.
+          Appointment, availability, patient roster, earnings, and profile
+          metrics reflect local mock records because{" "}
+          <code>NEXT_PUBLIC_USE_MOCK_AUTH</code> is enabled.
         </Alert>
       )}
 
@@ -639,19 +678,23 @@ export function DashboardOverviewShell() {
         />
         <StatCard
           label="Total Patients"
-          value="Unavailable"
-          helperText={
-            stats.appointmentPatientsCount > 0
-              ? `${stats.appointmentPatientsCount} in appointments • Patients API pending`
-              : "Patients directory API pending"
-          }
+          value={patientTotal ?? stats.appointmentPatientsCount}
+          helperText="Authorized care relationships"
           icon={Users}
           accent="blue"
         />
         <StatCard
           label="Consultation Earnings"
-          value="Unavailable"
-          helperText="Billing & payout ledger API pending"
+          value={
+            earningsSummary
+              ? `${earningsSummary.currency} ${earningsSummary.totalEarnings.toLocaleString()}`
+              : "INR 0"
+          }
+          helperText={
+            earningsSummary
+              ? `${earningsSummary.totalTransactions} verified transactions`
+              : "Verified consultation receipts"
+          }
           icon={Wallet}
           accent="teal"
         />
@@ -935,6 +978,13 @@ export function DashboardOverviewShell() {
             <CardContent className="space-y-2">
               {[
                 {
+                  label: "Consultation Queue",
+                  href: DOCTOR_ROUTES.consultations,
+                  badge: "Live",
+                  variant: "teal" as const,
+                  icon: Activity,
+                },
+                {
                   label: "Manage Appointments",
                   href: DOCTOR_ROUTES.appointments,
                   badge: "Active",
@@ -951,23 +1001,30 @@ export function DashboardOverviewShell() {
                 {
                   label: "View Patients",
                   href: DOCTOR_ROUTES.patients,
-                  badge: "Pending API",
-                  variant: "neutral" as const,
+                  badge: "Active",
+                  variant: "teal" as const,
                   icon: Users,
                 },
                 {
                   label: "View Prescriptions",
                   href: DOCTOR_ROUTES.prescriptions,
-                  badge: "Pending API",
-                  variant: "neutral" as const,
+                  badge: "Active",
+                  variant: "teal" as const,
                   icon: FileText,
                 },
                 {
                   label: "Open Messages",
                   href: DOCTOR_ROUTES.messages,
-                  badge: "Pending API",
-                  variant: "neutral" as const,
+                  badge: "Active",
+                  variant: "teal" as const,
                   icon: MessageSquare,
+                },
+                {
+                  label: "Earnings & Payouts",
+                  href: DOCTOR_ROUTES.earnings,
+                  badge: "Active",
+                  variant: "primary" as const,
+                  icon: Wallet,
                 },
               ].map((shortcut) => {
                 const Icon = shortcut.icon;
@@ -975,7 +1032,7 @@ export function DashboardOverviewShell() {
                   <Link
                     key={shortcut.href}
                     href={shortcut.href}
-                    className="flex items-center justify-between rounded-lg border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-sky-200 hover:bg-sky-50/50 hover:text-sky-700"
+                    className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-all hover:border-sky-200 hover:bg-sky-50/60 hover:text-sky-700"
                   >
                     <span className="flex items-center gap-2.5">
                       <Icon

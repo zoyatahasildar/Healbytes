@@ -7,7 +7,7 @@ export function Table({
   ...props
 }: React.TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full overflow-x-auto rounded-xl border border-slate-200 bg-white">
+    <div className="w-full overflow-x-auto rounded-xl border border-slate-200/90 bg-white shadow-2xs">
       <table
         className={cn("w-full border-collapse text-left text-sm", className)}
         {...props}

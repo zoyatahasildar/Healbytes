@@ -55,10 +55,10 @@ export function HeroSection() {
             your doctor, and access prescriptions and medical reports anytime.
           </p>
 
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               href={PUBLIC_ROUTES.doctors}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-sky-600 px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-sky-700"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-sky-600 px-6 text-sm font-semibold text-white shadow-sm transition-all hover:bg-sky-700 hover:shadow"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
               Find a Doctor
@@ -67,9 +67,17 @@ export function HeroSection() {
 
             <Link
               href={PUBLIC_ROUTES.patientLogin}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-6 text-sm font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 hover:text-slate-900"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 hover:text-slate-900"
             >
               Patient Sign In
+            </Link>
+
+            <Link
+              href={PUBLIC_ROUTES.doctorLogin}
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-teal-200 bg-teal-50/70 px-5 text-sm font-semibold text-teal-800 transition-colors hover:bg-teal-100/80"
+            >
+              <Stethoscope className="h-4 w-4 text-teal-600" aria-hidden="true" />
+              Doctor Portal
             </Link>
           </div>
 

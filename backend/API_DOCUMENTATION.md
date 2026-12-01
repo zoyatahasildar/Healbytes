@@ -120,6 +120,23 @@ For `422` validation errors, `details` contains an array of `{ "field", "message
 - **Auth:** Bearer | **Role:** `PATIENT` or `DOCTOR`
 - **Response `200`:** `{ "success": true, "message": "Logged out successfully. Discard client tokens.", "data": null }`
 
+### `POST /api/v1/auth/forgot-password`
+- **Auth:** None | **Role:** Public
+- **Request Body:** `{ "email": "..." }`
+- **Response `200`:** Enumeration-safe `MessageResponse` (stores SHA-256 hashed 30-minute token and dispatches reset link via `email_service`)
+
+### `POST /api/v1/auth/reset-password`
+- **Auth:** None | **Role:** Public
+- **Request Body:** `{ "token": "...", "new_password": "..." }`
+- **Response `200`:** `MessageResponse`
+- **Errors:** `400` (invalid or expired token), `422`
+
+### `POST /api/v1/auth/change-password`
+- **Auth:** Bearer | **Role:** `PATIENT` or `DOCTOR`
+- **Request Body:** `{ "current_password": "...", "new_password": "..." }`
+- **Response `200`:** `MessageResponse`
+- **Errors:** `401` (wrong current password), `422`
+
 ---
 
 ## 6. Doctors (`/api/v1/doctors`)
@@ -144,9 +161,27 @@ For `422` validation errors, `details` contains an array of `{ "field", "message
 
 ### `PUT /api/v1/doctors/me/profile`
 - **Auth:** Bearer | **Role:** `DOCTOR`
-- **Request Body:** Any subset of `full_name`, `phone`, `specialization`, `qualification`, `experience_years`, `consultation_fee`, `profile_image`, `bio`, `clinic_address`, `consultation_modes`
+- **Request Body:** Any subset of `full_name`, `phone`, `specialization`, `qualification`, `experience_years`, `consultation_fee`, `profile_image`, `bio`, `clinic_address`, `consultation_modes`, `is_online`
 - **Response `200`:** `DoctorProfileResponse`
 - **Errors:** `401`, `403`, `422`
+
+### `PATCH /api/v1/doctors/me/online-status`
+- **Auth:** Bearer | **Role:** `DOCTOR`
+- **Request Body:** `{ "is_online": true | false }`
+- **Response `200`:** `DoctorProfileResponse`
+
+### `GET /api/v1/doctors/me/patients`
+- **Auth:** Bearer | **Role:** `DOCTOR` | **Query:** `search`, `status_filter`, `skip`, `limit`
+- **Response `200`:** `PaginatedDoctorPatientsResponse` (`items: DoctorPatientRecordResponse[]`, `total`, `page`, `limit` — strictly scoped to patients with an appointment relationship)
+
+### `GET /api/v1/doctors/me/patients/{patient_id}`
+- **Auth:** Bearer | **Role:** `DOCTOR` (requires appointment relationship; returns `403` otherwise)
+- **Response `200`:** `DoctorPatientRecordResponse`
+
+### `GET /api/v1/doctors/me/patients/{patient_id}/appointments`
+### `GET /api/v1/doctors/me/patients/{patient_id}/medical-records`
+### `GET /api/v1/doctors/me/patients/{patient_id}/prescriptions`
+- **Auth:** Bearer | **Role:** `DOCTOR` (care-relationship scoped)
 
 ---
 
@@ -206,6 +241,19 @@ For `422` validation errors, `details` contains an array of `{ "field", "message
 - **Auth:** None | **Query:** `slot_date`
 - **Response `200`:** `AvailabilitySlotResponse[]`
 
+### `GET /api/v1/doctors/me/availability/config`
+- **Auth:** Bearer | **Role:** `DOCTOR`
+- **Response `200`:** `AvailabilityConfigResponse` (`timezone`, `slot_duration_minutes`, `weekly_schedule`, `date_overrides`, `unavailable_dates`)
+
+### `PUT /api/v1/doctors/me/availability/config`
+- **Auth:** Bearer | **Role:** `DOCTOR`
+- **Response `200`:** `AvailabilityConfigResponse`
+
+### `POST /api/v1/doctors/me/availability/generate-slots`
+- **Auth:** Bearer | **Role:** `DOCTOR`
+- **Request Body:** `{ "start_date": "YYYY-MM-DD", "days": 14 }`
+- **Response `200`:** `GenerateSlotsResponse` (`created_count`, `skipped_count`, `slots`)
+
 ---
 
 ## 9. Appointments
@@ -253,6 +301,21 @@ For `422` validation errors, `details` contains an array of `{ "field", "message
 
 ### `POST /api/v1/appointments/{appointment_id}/complete`
 - **Auth:** Bearer | **Role:** `DOCTOR`
+- **Request Body (optional):** `{ "consultation_notes"?: "...", "clinical_assessment"?: "..." }`
+
+### `POST /api/v1/appointments/{appointment_id}/start`
+- **Auth:** Bearer | **Role:** `DOCTOR` (transitions `APPROVED`/`RESCHEDULED` -> `IN_PROGRESS`, stamps `started_at`)
+
+### `PATCH /api/v1/appointments/{appointment_id}/meeting-link`
+- **Auth:** Bearer | **Role:** `DOCTOR` (`VIRTUAL` consultations)
+- **Request Body:** `{ "meeting_link": "https://..." }`
+
+### `PATCH /api/v1/appointments/{appointment_id}/notes`
+- **Auth:** Bearer | **Role:** `DOCTOR`
+- **Request Body:** `{ "consultation_notes"?: "...", "clinical_assessment"?: "..." }`
+
+### `GET /api/v1/doctors/me/consultations`
+- **Auth:** Bearer | **Role:** `DOCTOR` | **Query:** `status` (`APPROVED`, `IN_PROGRESS`, `COMPLETED`, `RESCHEDULED`)
 
 ---
 
@@ -272,7 +335,9 @@ For `422` validation errors, `details` contains an array of `{ "field", "message
 - `GET /api/v1/messages/conversations` (Bearer)
 - `GET /api/v1/messages/conversations/{conversation_id}` (Bearer)
 - `GET /api/v1/messages/conversations/{conversation_id}/messages` (Bearer)
+- `GET /api/v1/messages/contacts` (Bearer, relationship-scoped contacts for `PATIENT` or `DOCTOR`)
 - `PATCH /api/v1/messages/{message_id}/read` (Bearer)
+- `PATCH /api/v1/messages/conversations/{conversation_id}/read` (Bearer)
 - `WS /api/v1/ws/chat/{conversation_id}?token=<access_token>`
 
 ---
@@ -284,25 +349,31 @@ For `422` validation errors, `details` contains an array of `{ "field", "message
 - `DELETE /api/v1/files/{file_id}` (Bearer, uploader only)
 - `POST /api/v1/medical-records` (Bearer)
 - `GET /api/v1/medical-records/my` (Bearer, `PATIENT`)
+- `GET /api/v1/medical-records/patient/{patient_id}` (Bearer, `DOCTOR` with care relationship)
 - `GET /api/v1/medical-records/{record_id}` (Bearer, patient owner or authorized doctor)
 
 ---
 
 ## 13. Prescriptions
 
-- `POST /api/v1/prescriptions` (Bearer, `DOCTOR`)
-- `GET /api/v1/prescriptions/my` (Bearer, `PATIENT`)
-- `GET /api/v1/doctors/me/prescriptions` (Bearer, `DOCTOR`)
-- `GET /api/v1/prescriptions/{prescription_id}` (Bearer, patient or prescribing doctor)
+- `POST /api/v1/prescriptions` (Bearer, `DOCTOR`) — supports `status`: `DRAFT` | `ISSUED`, `clinical_notes`, `investigation_refs`, `general_instructions`
+- `PUT /api/v1/prescriptions/{prescription_id}` (Bearer, `DOCTOR` — editable only while `DRAFT`; returns `409` after issue/cancel)
+- `POST /api/v1/prescriptions/{prescription_id}/issue` (Bearer, `DOCTOR` — transitions `DRAFT` -> `ISSUED` and notifies patient)
+- `POST /api/v1/prescriptions/{prescription_id}/cancel` (Bearer, `DOCTOR` — `{ "reason"?: "..." }`)
+- `POST /api/v1/prescriptions/{prescription_id}/amend` (Bearer, `DOCTOR` — optional amendment payload; empty body creates `DRAFT` superseding the original, supplied body issues an amended copy)
+- `GET /api/v1/prescriptions/my` (Bearer, `PATIENT` — issued/cancelled/expired only; excludes `DRAFT`)
+- `GET /api/v1/doctors/me/prescriptions` (Bearer, `DOCTOR` | **Query:** `status`, `search`, `patient_id`, `sort`)
+- `GET /api/v1/prescriptions/{prescription_id}` (Bearer, patient or prescribing doctor; `403` for patients on `DRAFT`)
 - `GET /api/v1/prescriptions/{prescription_id}/pdf` (Bearer, returns downloadable PDF)
 
 ---
 
-## 14. Payments (Razorpay Test Mode)
+## 14. Payments (Razorpay Test Mode & Development Simulation)
 
 - `POST /api/v1/payments/create-order` (Bearer, `PATIENT`) — `{ "appointment_id": 1, "currency": "INR" }`
 - `POST /api/v1/payments/verify` (Bearer, `PATIENT`) — `{ "appointment_id", "razorpay_order_id", "razorpay_payment_id", "razorpay_signature", "payment_method"? }`
+- `POST /api/v1/payments/simulate-complete` (Bearer, `PATIENT`, `APP_ENV in ("development", "test")` and `!settings.is_razorpay_configured`) — `{ "appointment_id", "razorpay_order_id", "payment_method"? }`
 - `POST /api/v1/payments/webhook` (`X-Razorpay-Signature` header)
 - `GET /api/v1/payments/my` (Bearer, `PATIENT`)
 - `GET /api/v1/doctors/me/payments` (Bearer, `DOCTOR`)
-- `GET /api/v1/doctors/me/earnings` (Bearer, `DOCTOR`)
+- `GET /api/v1/doctors/me/earnings` (Bearer, `DOCTOR` — includes `total_earnings`, `pending_amount`, `refunded_amount`, `withdrawable_balance`, `payouts_supported`, `payout_notice`, `recent_payments`)

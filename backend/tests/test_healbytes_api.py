@@ -740,3 +740,92 @@ def test_password_change_and_reset_flow(client: TestClient, db_session):
         == 200
     )
 
+
+def test_payment_simulate_complete_and_empty_body_amend(client: TestClient):
+    p = _register_patient(client, email="sim_pay_p@example.com")
+    d = _register_doctor(client, email="sim_pay_d@example.com", fee=800.0)
+    p_headers = _auth_header(p["access_token"])
+    d_headers = _auth_header(d["access_token"])
+
+    future_date = (date.today() + timedelta(days=3)).isoformat()
+    slot = client.post(
+        "/api/v1/doctors/me/availability",
+        headers=d_headers,
+        json={
+            "date": future_date,
+            "start_time": "11:00:00",
+            "end_time": "11:30:00",
+        },
+    ).json()
+
+    appt = client.post(
+        "/api/v1/appointments",
+        headers=p_headers,
+        json={
+            "doctor_id": d["user"]["id"],
+            "availability_slot_id": slot["id"],
+            "consultation_type": "IN_PERSON",
+        },
+    ).json()
+    client.post(f"/api/v1/appointments/{appt['id']}/approve", headers=d_headers)
+
+    # Create Razorpay demo order and simulate sandbox completion
+    order_res = client.post(
+        "/api/v1/payments/create-order",
+        headers=p_headers,
+        json={"appointment_id": appt["id"]},
+    )
+    assert order_res.status_code == 201
+    order_data = order_res.json()
+
+    sim_res = client.post(
+        "/api/v1/payments/simulate-complete",
+        headers=p_headers,
+        json={
+            "appointment_id": appt["id"],
+            "razorpay_order_id": order_data["order_id"],
+            "payment_method": "upi_test",
+        },
+    )
+    assert sim_res.status_code == 200
+    assert sim_res.json()["status"] == "SUCCESS"
+
+    earnings = client.get("/api/v1/doctors/me/earnings", headers=d_headers)
+    assert earnings.status_code == 200
+    earnings_json = earnings.json()
+    assert float(earnings_json["total_earnings"]) == 800.0
+    assert float(earnings_json["withdrawable_balance"]) == 0.0
+    assert earnings_json["payouts_supported"] is False
+
+    # Empty-body amend creates a DRAFT copy superseding the issued prescription
+    rx_res = client.post(
+        "/api/v1/prescriptions",
+        headers=d_headers,
+        json={
+            "patient_id": p["user"]["id"],
+            "appointment_id": appt["id"],
+            "diagnosis": "Tension headache",
+            "medicines": [
+                {
+                    "name": "Ibuprofen",
+                    "strength": "400mg",
+                    "dosage": "1 tab",
+                    "frequency": "PRN",
+                    "duration": "3 days",
+                }
+            ],
+            "status": "ISSUED",
+        },
+    )
+    assert rx_res.status_code == 201
+    issued_id = rx_res.json()["id"]
+
+    draft_amend = client.post(
+        f"/api/v1/prescriptions/{issued_id}/amend",
+        headers=d_headers,
+    )
+    assert draft_amend.status_code == 201
+    draft_json = draft_amend.json()
+    assert draft_json["status"] == "DRAFT"
+    assert draft_json["supersedes_prescription_id"] == issued_id
+

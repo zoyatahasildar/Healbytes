@@ -96,6 +96,9 @@ export function DoctorPrescriptionsWorkspace() {
   const [isFormOpen, setIsFormOpen] = React.useState(false);
   const [editingPrescription, setEditingPrescription] =
     React.useState<DoctorPrescription | null>(null);
+  const [preselectedPatientId, setPreselectedPatientId] = React.useState<
+    string | null
+  >(null);
   const [selectedPrescription, setSelectedPrescription] =
     React.useState<DoctorPrescription | null>(null);
 
@@ -217,6 +220,21 @@ export function DoctorPrescriptionsWorkspace() {
         ) {
           setPatients(patientResult.value.data.items);
           setPatientsError(null);
+          if (typeof window !== "undefined") {
+            const params = new URLSearchParams(window.location.search);
+            const patientParam = params.get("patientId");
+            const searchParam = params.get("search");
+            if (searchParam) {
+              setSearchQuery(searchParam);
+            }
+            if (
+              patientParam &&
+              patientResult.value.data.items.some((p) => p.id === patientParam)
+            ) {
+              setPreselectedPatientId(patientParam);
+              setIsFormOpen(true);
+            }
+          }
         } else {
           setPatientsError(
             patientResult.value.message || "Unable to load authorized patients."
@@ -790,13 +808,20 @@ export function DoctorPrescriptionsWorkspace() {
 
       {isFormOpen && (
         <PrescriptionFormModal
-          key={editingPrescription?.id ?? "new-prescription"}
+          key={
+            editingPrescription?.id ??
+            (preselectedPatientId
+              ? `new-rx-${preselectedPatientId}`
+              : "new-prescription")
+          }
           isOpen={isFormOpen}
           onClose={() => {
             setIsFormOpen(false);
             setEditingPrescription(null);
+            setPreselectedPatientId(null);
           }}
           initialPrescription={editingPrescription}
+          defaultPatientId={preselectedPatientId}
           patients={patients}
           isLoadingPatients={isLoadingPatients}
           patientsError={patientsError}

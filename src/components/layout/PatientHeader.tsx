@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogOut, Menu, ShieldCheck } from "lucide-react";
 import {
@@ -56,8 +57,29 @@ export function PatientHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3">
-        <Badge variant="teal" dot className="hidden md:inline-flex">
+      <div className="flex items-center gap-2 sm:gap-2.5">
+        <Link
+          href="/doctors"
+          className="hidden items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100/80 md:inline-flex"
+        >
+          Find Doctors
+        </Link>
+
+        <Link
+          href="/patient/messages"
+          className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-200 hover:bg-sky-50/50 hover:text-sky-700 lg:inline-flex"
+        >
+          Messages
+        </Link>
+
+        <Link
+          href="/patient/notifications"
+          className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-teal-200 hover:bg-teal-50/50 hover:text-teal-700 sm:inline-flex"
+        >
+          Alerts
+        </Link>
+
+        <Badge variant="teal" dot className="hidden xl:inline-flex">
           <ShieldCheck className="h-3 w-3" aria-hidden="true" />
           Patient Portal
         </Badge>

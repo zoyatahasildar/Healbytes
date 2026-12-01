@@ -46,6 +46,7 @@ export interface PrescriptionFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialPrescription?: DoctorPrescription | null;
+  defaultPatientId?: string | null;
   patients: DoctorPatientRecord[];
   isLoadingPatients?: boolean;
   patientsError?: string | null;
@@ -89,6 +90,7 @@ export function PrescriptionFormModal({
   isOpen,
   onClose,
   initialPrescription,
+  defaultPatientId,
   patients,
   isLoadingPatients = false,
   patientsError = null,
@@ -101,7 +103,7 @@ export function PrescriptionFormModal({
 
   const [step, setStep] = React.useState<"edit" | "review">("edit");
   const [patientId, setPatientId] = React.useState<string>(
-    () => initialPrescription?.patientId ?? ""
+    () => initialPrescription?.patientId ?? defaultPatientId ?? ""
   );
   const [diagnosis, setDiagnosis] = React.useState<string>(
     () => initialPrescription?.diagnosis ?? ""

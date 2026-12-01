@@ -8,6 +8,7 @@ import { LandingLogo } from "./LandingLogo";
 
 const NAV_LINKS = [
   { label: "Home", href: "/#top" },
+  { label: "Find Doctors", href: PUBLIC_ROUTES.doctors },
   { label: "About", href: "/#about" },
   { label: "Services", href: "/#services" },
 ] as const;
