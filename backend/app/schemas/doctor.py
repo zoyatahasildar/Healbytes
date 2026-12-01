@@ -33,6 +33,7 @@ class DoctorProfileResponse(BaseModel):
     clinic_address: Optional[str] = None
     consultation_modes: List[str]
     verification_status: str
+    is_online: bool = True
     available_slots: List[DoctorSlotSummary] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
@@ -49,6 +50,7 @@ class DoctorProfileUpdate(BaseModel):
     bio: Optional[str] = None
     clinic_address: Optional[str] = Field(default=None, max_length=500)
     consultation_modes: Optional[List[str]] = None
+    is_online: Optional[bool] = None
 
     @field_validator("consultation_modes")
     @classmethod
@@ -60,3 +62,7 @@ class DoctorProfileUpdate(BaseModel):
         if not cleaned:
             raise ValueError("consultation_modes must include IN_PERSON and/or VIRTUAL.")
         return list(dict.fromkeys(cleaned))
+
+
+class DoctorOnlineStatusUpdate(BaseModel):
+    is_online: bool

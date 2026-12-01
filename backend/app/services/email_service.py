@@ -304,5 +304,24 @@ class EmailService:
         )
         return self.send_email(to_email, subject, html_doc)
 
+    def send_password_reset(
+        self,
+        to_email: str,
+        full_name: str,
+        reset_url: str,
+    ) -> Dict[str, Any]:
+        body = f"""
+        <p>Hello <strong>{html.escape(full_name)}</strong>,</p>
+        <p>We received a request to reset the password for your HealBytes account.</p>
+        <p>Use the link below within 30 minutes to choose a new password. If you did not request this, you can safely ignore this message.</p>
+        """
+        html_doc = _wrap_html_template(
+            "Reset Your HealBytes Password",
+            body,
+            cta_url=reset_url,
+            cta_label="Reset Password",
+        )
+        return self.send_email(to_email, "Password Reset Request – HealBytes", html_doc)
+
 
 email_service = EmailService()

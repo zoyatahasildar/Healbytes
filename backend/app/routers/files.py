@@ -8,10 +8,11 @@ from app.core.dependencies import get_current_user
 from app.core.exceptions import ForbiddenException, NotFoundException
 from app.database.session import get_db
 from app.models.appointment import Appointment
-from app.models.medical_record import StoredFile
+from app.models.medical_record import MedicalRecord, StoredFile
 from app.models.user import User
 from app.schemas.common import MessageResponse
 from app.schemas.file import StoredFileResponse
+from app.services.audit_service import record_audit_log
 from app.services.storage_service import storage_service
 
 router = APIRouter(prefix="/files", tags=["File Sharing"])
@@ -97,11 +98,42 @@ def download_file(
             authorized = True
 
     if not authorized:
+        # Also allow if the file is linked to a MedicalRecord belonging to this patient or their caring doctor
+        rec = (
+            db.query(MedicalRecord)
+            .filter(MedicalRecord.file_url == stored.file_url)
+            .first()
+        )
+        if rec:
+            if rec.patient_id == current_user.id:
+                authorized = True
+            else:
+                has_rec_care = (
+                    db.query(Appointment.id)
+                    .filter(
+                        Appointment.doctor_id == current_user.id,
+                        Appointment.patient_id == rec.patient_id,
+                    )
+                    .first()
+                )
+                if has_rec_care:
+                    authorized = True
+
+    if not authorized:
         raise ForbiddenException("You are not authorized to download this file.")
 
     path = storage_service.get_file_path(stored.stored_filename)
     if not path.exists():
         raise NotFoundException("File content is missing from storage.")
+
+    record_audit_log(
+        db,
+        actor_id=current_user.id,
+        action="FILE_DOWNLOADED",
+        entity_type="stored_file",
+        entity_id=stored.id,
+    )
+    db.commit()
 
     return FileResponse(
         path=path,

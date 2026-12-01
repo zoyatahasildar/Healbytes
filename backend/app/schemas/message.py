@@ -39,3 +39,11 @@ class ConversationSummary(BaseModel):
     last_message: Optional[str] = None
     last_message_at: Optional[datetime] = None
     unread_count: int = 0
+
+
+class MessageContactSummary(BaseModel):
+    conversation_id: str
+    other_user_id: int
+    other_user_name: str
+    other_user_role: str
+    appointment_id: Optional[int] = None

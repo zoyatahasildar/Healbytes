@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.dependencies import get_current_user, require_doctor, require_patient
@@ -9,8 +9,12 @@ from app.database.session import get_db
 from app.models.appointment import Appointment, AppointmentStatus, ConsultationType
 from app.models.user import User
 from app.schemas.appointment import (
+    AppointmentApproveRequest,
     AppointmentCancelRequest,
+    AppointmentCompleteRequest,
     AppointmentCreateRequest,
+    AppointmentMeetingLinkRequest,
+    AppointmentNotesRequest,
     AppointmentParticipant,
     AppointmentRejectRequest,
     AppointmentRescheduleRequest,
@@ -163,11 +167,15 @@ def get_appointment_detail(
 )
 def approve_appointment(
     appointment_id: int,
+    payload: Optional[AppointmentApproveRequest] = Body(default=None),
     current_user: User = Depends(require_doctor),
     db: Session = Depends(get_db),
 ) -> AppointmentResponse:
     appt = appointment_service.approve_appointment(
-        db=db, doctor=current_user, appointment_id=appointment_id
+        db=db,
+        doctor=current_user,
+        appointment_id=appointment_id,
+        meeting_link=payload.meeting_link if payload else None,
     )
     return _serialize_appointment(appt)
 
@@ -235,16 +243,107 @@ def reschedule_appointment(
 
 
 @router.post(
+    "/appointments/{appointment_id}/start",
+    response_model=AppointmentResponse,
+    summary="Doctor starts an approved consultation",
+)
+def start_appointment(
+    appointment_id: int,
+    current_user: User = Depends(require_doctor),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    appt = appointment_service.start_appointment(
+        db=db, doctor=current_user, appointment_id=appointment_id
+    )
+    return _serialize_appointment(appt)
+
+
+@router.patch(
+    "/appointments/{appointment_id}/meeting-link",
+    response_model=AppointmentResponse,
+    summary="Doctor sets or updates the virtual meeting link for an appointment",
+)
+def update_appointment_meeting_link(
+    appointment_id: int,
+    payload: AppointmentMeetingLinkRequest,
+    current_user: User = Depends(require_doctor),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    appt = appointment_service.update_meeting_link(
+        db=db,
+        doctor=current_user,
+        appointment_id=appointment_id,
+        meeting_link=payload.meeting_link,
+    )
+    return _serialize_appointment(appt)
+
+
+@router.patch(
+    "/appointments/{appointment_id}/notes",
+    response_model=AppointmentResponse,
+    summary="Doctor saves consultation notes and clinical assessment",
+)
+def update_appointment_notes(
+    appointment_id: int,
+    payload: AppointmentNotesRequest,
+    current_user: User = Depends(require_doctor),
+    db: Session = Depends(get_db),
+) -> AppointmentResponse:
+    appt = appointment_service.update_consultation_notes(
+        db=db,
+        doctor=current_user,
+        appointment_id=appointment_id,
+        consultation_notes=payload.consultation_notes,
+        clinical_assessment=payload.clinical_assessment,
+    )
+    return _serialize_appointment(appt)
+
+
+@router.get(
+    "/doctors/me/consultations",
+    response_model=List[AppointmentResponse],
+    summary="List active, upcoming, and completed consultations for the authenticated doctor",
+)
+def get_my_consultations(
+    current_user: User = Depends(require_doctor),
+    db: Session = Depends(get_db),
+) -> List[AppointmentResponse]:
+    appointments = (
+        db.query(Appointment)
+        .options(joinedload(Appointment.patient), joinedload(Appointment.doctor))
+        .filter(
+            Appointment.doctor_id == current_user.id,
+            Appointment.status.in_(
+                [
+                    AppointmentStatus.IN_PROGRESS,
+                    AppointmentStatus.APPROVED,
+                    AppointmentStatus.RESCHEDULED,
+                    AppointmentStatus.COMPLETED,
+                ]
+            ),
+        )
+        .order_by(Appointment.appointment_date.desc(), Appointment.start_time.desc())
+        .all()
+    )
+    return [_serialize_appointment(a) for a in appointments]
+
+
+@router.post(
     "/appointments/{appointment_id}/complete",
     response_model=AppointmentResponse,
     summary="Doctor marks an appointment as completed",
 )
 def complete_appointment(
     appointment_id: int,
+    payload: Optional[AppointmentCompleteRequest] = Body(default=None),
     current_user: User = Depends(require_doctor),
     db: Session = Depends(get_db),
 ) -> AppointmentResponse:
     appt = appointment_service.complete_appointment(
-        db=db, doctor=current_user, appointment_id=appointment_id
+        db=db,
+        doctor=current_user,
+        appointment_id=appointment_id,
+        consultation_notes=payload.consultation_notes if payload else None,
+        clinical_assessment=payload.clinical_assessment if payload else None,
     )
     return _serialize_appointment(appt)

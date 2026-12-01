@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from app.models.appointment import Appointment, AppointmentStatus, ConsultationT
 from app.models.availability import AvailabilitySlot, SlotStatus
 from app.models.doctor_profile import DoctorProfile
 from app.models.user import User, UserRole
+from app.services.audit_service import record_audit_log
 from app.services.email_service import email_service
 from app.services.meeting_service import generate_meeting_link
 from app.services.notification_service import create_notification
@@ -24,10 +25,15 @@ ALLOWED_TRANSITIONS = {
         AppointmentStatus.CANCELLED,
     },
     AppointmentStatus.APPROVED: {
+        AppointmentStatus.IN_PROGRESS,
         AppointmentStatus.COMPLETED,
         AppointmentStatus.CANCELLED,
         AppointmentStatus.RESCHEDULE_REQUESTED,
         AppointmentStatus.RESCHEDULED,
+    },
+    AppointmentStatus.IN_PROGRESS: {
+        AppointmentStatus.COMPLETED,
+        AppointmentStatus.CANCELLED,
     },
     AppointmentStatus.RESCHEDULE_REQUESTED: {
         AppointmentStatus.RESCHEDULED,
@@ -37,6 +43,7 @@ ALLOWED_TRANSITIONS = {
     },
     AppointmentStatus.RESCHEDULED: {
         AppointmentStatus.APPROVED,
+        AppointmentStatus.IN_PROGRESS,
         AppointmentStatus.COMPLETED,
         AppointmentStatus.CANCELLED,
         AppointmentStatus.RESCHEDULE_REQUESTED,
@@ -45,6 +52,38 @@ ALLOWED_TRANSITIONS = {
     AppointmentStatus.CANCELLED: set(),
     AppointmentStatus.COMPLETED: set(),
 }
+
+
+def _check_patient_overlap(
+    db: Session,
+    *,
+    patient_id: int,
+    appt_date: date,
+    start_time,
+    end_time,
+    exclude_appointment_id: Optional[int] = None,
+) -> None:
+    query = db.query(Appointment).filter(
+        Appointment.patient_id == patient_id,
+        Appointment.appointment_date == appt_date,
+        Appointment.start_time < end_time,
+        Appointment.end_time > start_time,
+        Appointment.status.in_(
+            [
+                AppointmentStatus.PENDING,
+                AppointmentStatus.APPROVED,
+                AppointmentStatus.IN_PROGRESS,
+                AppointmentStatus.RESCHEDULE_REQUESTED,
+                AppointmentStatus.RESCHEDULED,
+            ]
+        ),
+    )
+    if exclude_appointment_id is not None:
+        query = query.filter(Appointment.id != exclude_appointment_id)
+    if query.first():
+        raise ConflictException(
+            "You already have another active appointment overlapping this time window."
+        )
 
 
 def validate_status_transition(
@@ -119,6 +158,14 @@ def request_appointment(
     if existing_active:
         raise ConflictException("You already have an active request for this slot.")
 
+    _check_patient_overlap(
+        db,
+        patient_id=patient.id,
+        appt_date=slot.date,
+        start_time=slot.start_time,
+        end_time=slot.end_time,
+    )
+
     slot.status = SlotStatus.REQUESTED
     appointment = Appointment(
         patient_id=patient.id,
@@ -133,6 +180,14 @@ def request_appointment(
     )
     db.add(appointment)
     db.flush()
+    record_audit_log(
+        db,
+        actor_id=patient.id,
+        action="APPOINTMENT_REQUESTED",
+        entity_type="appointment",
+        entity_id=appointment.id,
+        details={"doctor_id": doctor.id, "slot_id": slot.id},
+    )
 
     create_notification(
         db=db,
@@ -163,7 +218,12 @@ def request_appointment(
     return appointment
 
 
-def approve_appointment(db: Session, doctor: User, appointment_id: int) -> Appointment:
+def approve_appointment(
+    db: Session,
+    doctor: User,
+    appointment_id: int,
+    meeting_link: Optional[str] = None,
+) -> Appointment:
     appointment = db.query(Appointment).filter(Appointment.id == appointment_id).first()
     if not appointment:
         raise NotFoundException("Appointment not found.")
@@ -179,11 +239,22 @@ def approve_appointment(db: Session, doctor: User, appointment_id: int) -> Appoi
         slot.status = SlotStatus.BOOKED
 
     appointment.status = AppointmentStatus.APPROVED
-    if (
+    cleaned_link = meeting_link.strip() if meeting_link else None
+    if cleaned_link:
+        appointment.meeting_link = cleaned_link
+    elif (
         appointment.consultation_type == ConsultationType.VIRTUAL
         and not appointment.meeting_link
     ):
         appointment.meeting_link = generate_meeting_link(appointment.id)
+
+    record_audit_log(
+        db,
+        actor_id=doctor.id,
+        action="APPOINTMENT_APPROVED",
+        entity_type="appointment",
+        entity_id=appointment.id,
+    )
 
     patient = db.query(User).filter(User.id == appointment.patient_id).first()
     if patient:
@@ -436,7 +507,116 @@ def reschedule_appointment(
     return appointment
 
 
-def complete_appointment(db: Session, doctor: User, appointment_id: int) -> Appointment:
+def start_appointment(db: Session, doctor: User, appointment_id: int) -> Appointment:
+    appointment = db.query(Appointment).filter(Appointment.id == appointment_id).first()
+    if not appointment:
+        raise NotFoundException("Appointment not found.")
+    if appointment.doctor_id != doctor.id:
+        raise ForbiddenException("You can only start your own appointments.")
+
+    validate_status_transition(appointment.status, AppointmentStatus.IN_PROGRESS)
+    appointment.status = AppointmentStatus.IN_PROGRESS
+    appointment.started_at = datetime.now(timezone.utc)
+    if (
+        appointment.consultation_type == ConsultationType.VIRTUAL
+        and not appointment.meeting_link
+    ):
+        appointment.meeting_link = generate_meeting_link(appointment.id)
+
+    record_audit_log(
+        db,
+        actor_id=doctor.id,
+        action="CONSULTATION_STARTED",
+        entity_type="appointment",
+        entity_id=appointment.id,
+    )
+
+    patient = db.query(User).filter(User.id == appointment.patient_id).first()
+    if patient:
+        create_notification(
+            db=db,
+            user_id=patient.id,
+            title="Consultation Started",
+            message=(
+                f"Dr. {doctor.full_name} has started your consultation (#{appointment.id})."
+            ),
+            notification_type="CONSULTATION_STARTED",
+            related_entity_id=appointment.id,
+            related_entity_type="appointment",
+        )
+
+    db.commit()
+    db.refresh(appointment)
+    return appointment
+
+
+def update_meeting_link(
+    db: Session, doctor: User, appointment_id: int, meeting_link: str
+) -> Appointment:
+    appointment = db.query(Appointment).filter(Appointment.id == appointment_id).first()
+    if not appointment:
+        raise NotFoundException("Appointment not found.")
+    if appointment.doctor_id != doctor.id:
+        raise ForbiddenException("You can only update your own appointment meeting links.")
+    if appointment.status in (
+        AppointmentStatus.CANCELLED,
+        AppointmentStatus.REJECTED,
+        AppointmentStatus.COMPLETED,
+    ):
+        raise ConflictException(
+            "Cannot update meeting link for a closed appointment."
+        )
+
+    appointment.meeting_link = meeting_link.strip()
+    record_audit_log(
+        db,
+        actor_id=doctor.id,
+        action="MEETING_LINK_UPDATED",
+        entity_type="appointment",
+        entity_id=appointment.id,
+    )
+    db.commit()
+    db.refresh(appointment)
+    return appointment
+
+
+def update_consultation_notes(
+    db: Session,
+    doctor: User,
+    appointment_id: int,
+    consultation_notes: Optional[str] = None,
+    clinical_assessment: Optional[str] = None,
+) -> Appointment:
+    appointment = db.query(Appointment).filter(Appointment.id == appointment_id).first()
+    if not appointment:
+        raise NotFoundException("Appointment not found.")
+    if appointment.doctor_id != doctor.id:
+        raise ForbiddenException("You can only update notes on your own appointments.")
+
+    if consultation_notes is not None:
+        appointment.consultation_notes = consultation_notes.strip() or None
+    if clinical_assessment is not None:
+        appointment.clinical_assessment = clinical_assessment.strip() or None
+
+    record_audit_log(
+        db,
+        actor_id=doctor.id,
+        action="CONSULTATION_NOTES_UPDATED",
+        entity_type="appointment",
+        entity_id=appointment.id,
+    )
+    db.commit()
+    db.refresh(appointment)
+    return appointment
+
+
+def complete_appointment(
+    db: Session,
+    doctor: User,
+    appointment_id: int,
+    consultation_notes: Optional[str] = None,
+    clinical_assessment: Optional[str] = None,
+) -> Appointment:
     appointment = db.query(Appointment).filter(Appointment.id == appointment_id).first()
     if not appointment:
         raise NotFoundException("Appointment not found.")
@@ -445,6 +625,19 @@ def complete_appointment(db: Session, doctor: User, appointment_id: int) -> Appo
 
     validate_status_transition(appointment.status, AppointmentStatus.COMPLETED)
     appointment.status = AppointmentStatus.COMPLETED
+    appointment.completed_at = datetime.now(timezone.utc)
+    if consultation_notes is not None:
+        appointment.consultation_notes = consultation_notes.strip() or None
+    if clinical_assessment is not None:
+        appointment.clinical_assessment = clinical_assessment.strip() or None
+
+    record_audit_log(
+        db,
+        actor_id=doctor.id,
+        action="CONSULTATION_COMPLETED",
+        entity_type="appointment",
+        entity_id=appointment.id,
+    )
 
     patient = db.query(User).filter(User.id == appointment.patient_id).first()
     if patient:

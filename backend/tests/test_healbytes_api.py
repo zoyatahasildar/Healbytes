@@ -442,3 +442,301 @@ def test_notifications_files_prescriptions_and_payments(client: TestClient):
     earnings = client.get("/api/v1/doctors/me/earnings", headers=d_headers)
     assert earnings.status_code == 200
     assert float(earnings.json()["total_earnings"]) == 750.0
+    assert float(earnings.json()["withdrawable_balance"]) == 0.0
+    assert earnings.json()["payouts_supported"] is False
+
+
+def test_availability_date_update_and_recurring_config(client: TestClient):
+    d_data = _register_doctor(client, email="doc_avail@example.com")
+    d_headers = _auth_header(d_data["access_token"])
+
+    future_day = (date.today() + timedelta(days=5)).isoformat()
+    next_day = (date.today() + timedelta(days=6)).isoformat()
+
+    created = client.post(
+        "/api/v1/doctors/me/availability",
+        headers=d_headers,
+        json={
+            "date": future_day,
+            "start_time": "09:00:00",
+            "end_time": "09:30:00",
+            "slot_duration": 30,
+        },
+    )
+    assert created.status_code == 201, created.text
+    slot_id = created.json()["id"]
+
+    # Previously failed with 422 Input should be None due to Pydantic field name shadowing `date`
+    updated = client.put(
+        f"/api/v1/doctors/me/availability/{slot_id}",
+        headers=d_headers,
+        json={
+            "date": next_day,
+            "start_time": "10:00:00",
+            "end_time": "10:30:00",
+            "slot_duration": 30,
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["date"] == next_day
+
+    # Toggle doctor online status
+    online_off = client.patch(
+        "/api/v1/doctors/me/online-status",
+        headers=d_headers,
+        json={"is_online": False},
+    )
+    assert online_off.status_code == 200
+    assert online_off.json()["is_online"] is False
+
+    # Save weekly schedule, date override, breaks, and unavailable leave date
+    leave_day = (date.today() + timedelta(days=3)).isoformat()
+    override_day = (date.today() + timedelta(days=2)).isoformat()
+    cfg_resp = client.put(
+        "/api/v1/doctors/me/availability/config",
+        headers=d_headers,
+        json={
+            "timezone": "Asia/Kolkata",
+            "slot_duration_minutes": 30,
+            "weekly_schedule": [
+                {
+                    "day": d,
+                    "enabled": True,
+                    "working_intervals": [{"id": f"w_{d}", "start_time": "09:00", "end_time": "12:00"}],
+                    "breaks": [{"id": f"b_{d}", "start_time": "10:00", "end_time": "10:30"}],
+                }
+                for d in ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+            ],
+            "date_overrides": [
+                {
+                    "id": "ovr_1",
+                    "date": override_day,
+                    "reason": "Evening clinic",
+                    "working_intervals": [{"id": "w_ovr", "start_time": "17:00", "end_time": "18:00"}],
+                    "breaks": [],
+                }
+            ],
+            "unavailable_dates": [{"id": "leave_1", "date": leave_day, "reason": "Conference"}],
+        },
+    )
+    assert cfg_resp.status_code == 200, cfg_resp.text
+    assert cfg_resp.json()["timezone"] == "Asia/Kolkata"
+
+    gen_resp = client.post(
+        "/api/v1/doctors/me/availability/generate-slots",
+        headers=d_headers,
+        json={"start_date": (date.today() + timedelta(days=1)).isoformat(), "days": 7},
+    )
+    assert gen_resp.status_code == 200, gen_resp.text
+    gen_data = gen_resp.json()
+    assert gen_data["created_count"] > 0
+    gen_dates = {s["date"] for s in gen_data["slots"]}
+    assert leave_day not in gen_dates
+    assert override_day in gen_dates
+
+
+def test_doctor_patients_consultations_and_prescription_lifecycle(client: TestClient):
+    p_data = _register_patient(client, email="pat_care@example.com", full_name="Care Patient")
+    p_other = _register_patient(client, email="pat_other@example.com", full_name="Other Patient")
+    d_data = _register_doctor(client, email="doc_care@example.com", full_name="Dr. Care")
+    d_other = _register_doctor(client, email="doc_other@example.com", full_name="Dr. Stranger")
+
+    p_headers = _auth_header(p_data["access_token"])
+    d_headers = _auth_header(d_data["access_token"])
+    d_other_headers = _auth_header(d_other["access_token"])
+
+    day = (date.today() + timedelta(days=4)).isoformat()
+    slot_a = client.post(
+        "/api/v1/doctors/me/availability",
+        headers=d_headers,
+        json={"date": day, "start_time": "11:00:00", "end_time": "11:30:00", "slot_duration": 30},
+    ).json()
+    slot_b = client.post(
+        "/api/v1/doctors/me/availability",
+        headers=d_other_headers,
+        json={"date": day, "start_time": "11:00:00", "end_time": "11:30:00", "slot_duration": 30},
+    ).json()
+
+    appt = client.post(
+        "/api/v1/appointments",
+        headers=p_headers,
+        json={
+            "doctor_id": d_data["user"]["id"],
+            "availability_slot_id": slot_a["id"],
+            "consultation_type": "VIRTUAL",
+            "reason_for_visit": "Follow-up consultation",
+        },
+    )
+    assert appt.status_code == 201
+    appt_id = appt.json()["id"]
+
+    # Patient overlapping appointment prevention
+    overlap_appt = client.post(
+        "/api/v1/appointments",
+        headers=p_headers,
+        json={
+            "doctor_id": d_other["user"]["id"],
+            "availability_slot_id": slot_b["id"],
+            "consultation_type": "VIRTUAL",
+        },
+    )
+    assert overlap_appt.status_code == 409
+
+    assert client.post(f"/api/v1/appointments/{appt_id}/approve", headers=d_headers).status_code == 200
+    started = client.post(f"/api/v1/appointments/{appt_id}/start", headers=d_headers)
+    assert started.status_code == 200
+    assert started.json()["status"] == "IN_PROGRESS"
+
+    completed = client.post(
+        f"/api/v1/appointments/{appt_id}/complete",
+        headers=d_headers,
+        json={"consultation_notes": "Patient stable", "clinical_assessment": "Mild seasonal rhinitis"},
+    )
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "COMPLETED"
+    assert completed.json()["clinical_assessment"] == "Mild seasonal rhinitis"
+
+    # Doctor patient list & unauthorized cross-doctor restriction
+    pts = client.get("/api/v1/doctors/me/patients", headers=d_headers)
+    assert pts.status_code == 200
+    assert pts.json()["total"] == 1
+    pt_id = p_data["user"]["id"]
+    assert client.get(f"/api/v1/doctors/me/patients/{pt_id}", headers=d_headers).status_code == 200
+    assert client.get(f"/api/v1/doctors/me/patients/{pt_id}", headers=d_other_headers).status_code == 403
+    assert client.get(f"/api/v1/doctors/me/patients/{p_other['user']['id']}", headers=d_headers).status_code == 403
+
+    # Medical record upload & doctor authorization
+    rec_resp = client.post(
+        "/api/v1/medical-records",
+        headers=d_headers,
+        json={
+            "patient_id": pt_id,
+            "appointment_id": appt_id,
+            "title": "CBC Report",
+            "category": "laboratory_report",
+            "source_facility": "HealBytes Labs",
+            "file_url": "/api/v1/files/1",
+            "file_type": "application/pdf",
+            "file_size": 2048,
+        },
+    )
+    assert rec_resp.status_code == 201
+    assert rec_resp.json()["category"] == "laboratory_report"
+    assert client.get(f"/api/v1/medical-records/patient/{pt_id}", headers=d_headers).status_code == 200
+    assert client.get(f"/api/v1/medical-records/patient/{pt_id}", headers=d_other_headers).status_code == 403
+
+    # Prescription draft -> update -> issue -> immutable 409 -> amend -> cancel
+    draft_resp = client.post(
+        "/api/v1/prescriptions",
+        headers=d_headers,
+        json={
+            "patient_id": pt_id,
+            "appointment_id": appt_id,
+            "status": "DRAFT",
+            "diagnosis": "Allergic rhinitis",
+            "medicines": [
+                {"name": "Cetirizine", "strength": "10mg", "dosage": "1 tab", "frequency": "Night", "duration": "5 days"}
+            ],
+        },
+    )
+    assert draft_resp.status_code == 201
+    rx_id = draft_resp.json()["id"]
+    assert draft_resp.json()["status"] == "DRAFT"
+
+    # Patient cannot read draft
+    assert client.get(f"/api/v1/prescriptions/{rx_id}", headers=p_headers).status_code == 403
+
+    upd_draft = client.put(
+        f"/api/v1/prescriptions/{rx_id}",
+        headers=d_headers,
+        json={"diagnosis": "Seasonal allergic rhinitis"},
+    )
+    assert upd_draft.status_code == 200
+    assert upd_draft.json()["diagnosis"] == "Seasonal allergic rhinitis"
+
+    issued = client.post(f"/api/v1/prescriptions/{rx_id}/issue", headers=d_headers)
+    assert issued.status_code == 200
+    assert issued.json()["status"] == "ISSUED"
+
+    # Cannot silently mutate issued prescription
+    blocked_edit = client.put(
+        f"/api/v1/prescriptions/{rx_id}",
+        headers=d_headers,
+        json={"diagnosis": "Tampered"},
+    )
+    assert blocked_edit.status_code == 409
+
+    amended = client.post(
+        f"/api/v1/prescriptions/{rx_id}/amend",
+        headers=d_headers,
+        json={
+            "diagnosis": "Seasonal allergic rhinitis (updated)",
+            "medicines": [
+                {"name": "Loratadine", "strength": "10mg", "dosage": "1 tab", "frequency": "Morning", "duration": "7 days"}
+            ],
+            "amendment_note": "Switched antihistamine",
+        },
+    )
+    assert amended.status_code == 201
+    assert amended.json()["supersedes_prescription_id"] == rx_id
+
+    cancelled = client.post(
+        f"/api/v1/prescriptions/{rx_id}/cancel",
+        headers=d_headers,
+        json={"reason": "Superseded by amended prescription"},
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "CANCELLED"
+
+    # Messaging contacts & conversation mark read
+    contacts = client.get("/api/v1/messages/contacts", headers=d_headers)
+    assert contacts.status_code == 200
+    assert len(contacts.json()) == 1
+
+
+def test_password_change_and_reset_flow(client: TestClient, db_session):
+    from app.models.password_reset import PasswordResetToken
+    from app.routers.auth import _hash_reset_token
+
+    p_data = _register_patient(client, email="pw_user@example.com")
+    headers = _auth_header(p_data["access_token"])
+
+    # Change password validates current password
+    bad_chg = client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": "WrongPassword1", "new_password": "NewPassword123"},
+    )
+    assert bad_chg.status_code == 401
+
+    ok_chg = client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": "Password123", "new_password": "NewPassword123"},
+    )
+    assert ok_chg.status_code == 200
+
+    # Forgot password creates reset record cleanly
+    fp = client.post("/api/v1/auth/forgot-password", json={"email": "pw_user@example.com"})
+    assert fp.status_code == 200
+    row = db_session.query(PasswordResetToken).first()
+    assert row is not None
+
+    # Insert known reset token hash to exercise /auth/reset-password end-to-end
+    raw_token = "verified_test_reset_token_123456"
+    row.token_hash = _hash_reset_token(raw_token)
+    db_session.commit()
+
+    rp = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": raw_token, "new_password": "FinalPassword123"},
+    )
+    assert rp.status_code == 200
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "pw_user@example.com", "password": "FinalPassword123"},
+        ).status_code
+        == 200
+    )
+

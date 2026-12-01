@@ -11,9 +11,11 @@ from app.core.exceptions import BadRequestException, ForbiddenException, NotFoun
 from app.database.session import SessionLocal, get_db
 from app.models.appointment import Appointment
 from app.models.message import Message, MessageType
-from app.models.user import User
+from app.models.user import User, UserRole
+from app.schemas.common import MessageResponse as GenericMessageResponse
 from app.schemas.message import (
     ConversationSummary,
+    MessageContactSummary,
     MessageCreateRequest,
     MessageResponse,
 )
@@ -235,6 +237,82 @@ def list_conversations(
             )
         )
     return summaries
+
+
+@router.get(
+    "/messages/contacts",
+    response_model=List[MessageContactSummary],
+    summary="List eligible care-relationship contacts the authenticated user can message",
+)
+def list_message_contacts(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> List[MessageContactSummary]:
+    if current_user.role == UserRole.DOCTOR:
+        appts = (
+            db.query(Appointment)
+            .filter(Appointment.doctor_id == current_user.id)
+            .order_by(Appointment.created_at.desc())
+            .all()
+        )
+        other_pairs = [(a.patient_id, a.id) for a in appts]
+    else:
+        appts = (
+            db.query(Appointment)
+            .filter(Appointment.patient_id == current_user.id)
+            .order_by(Appointment.created_at.desc())
+            .all()
+        )
+        other_pairs = [(a.doctor_id, a.id) for a in appts]
+
+    seen: Dict[int, int] = {}
+    for other_id, appt_id in other_pairs:
+        if other_id not in seen:
+            seen[other_id] = appt_id
+
+    if not seen:
+        return []
+
+    users = db.query(User).filter(User.id.in_(list(seen.keys())), User.is_active.is_(True)).all()
+    contacts = [
+        MessageContactSummary(
+            conversation_id=_canonical_conversation_id(current_user.id, u.id),
+            other_user_id=u.id,
+            other_user_name=u.full_name,
+            other_user_role=u.role.value,
+            appointment_id=seen.get(u.id),
+        )
+        for u in users
+    ]
+    contacts.sort(key=lambda c: c.other_user_name.lower())
+    return contacts
+
+
+@router.patch(
+    "/messages/conversations/{conversation_id}/read",
+    response_model=GenericMessageResponse,
+    summary="Mark all unread incoming messages in a conversation as read",
+)
+def mark_conversation_messages_read(
+    conversation_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GenericMessageResponse:
+    _ensure_conversation_access(db, conversation_id, current_user.id)
+    updated = (
+        db.query(Message)
+        .filter(
+            Message.conversation_id == conversation_id,
+            Message.receiver_id == current_user.id,
+            Message.read_at.is_(None),
+        )
+        .update({"read_at": datetime.now(timezone.utc)}, synchronize_session=False)
+    )
+    db.commit()
+    return GenericMessageResponse(
+        success=True,
+        message=f"Marked {updated} message(s) as read.",
+    )
 
 
 @router.get(

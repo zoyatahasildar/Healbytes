@@ -52,6 +52,13 @@ class PaymentResponse(BaseModel):
 
 class DoctorEarningsSummary(BaseModel):
     total_earnings: Decimal
+    pending_amount: Decimal = Decimal("0.00")
+    refunded_amount: Decimal = Decimal("0.00")
+    withdrawable_balance: Decimal = Decimal("0.00")
+    payouts_supported: bool = False
+    payout_notice: str = (
+        "Earnings summary reflects verified consultation payments. Automated bank payouts/withdrawals are not enabled in this test gateway configuration."
+    )
     currency: str = "INR"
     total_successful_payments: int
     pending_payments_count: int

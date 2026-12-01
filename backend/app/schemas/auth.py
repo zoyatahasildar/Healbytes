@@ -68,6 +68,36 @@ class RefreshTokenRequest(BaseModel):
     refresh_token: str = Field(..., min_length=1)
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=16, max_length=255)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_new_password(cls, v: str) -> str:
+        err = validate_password_strength(v)
+        if err:
+            raise ValueError(err)
+        return v
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_change_password(cls, v: str) -> str:
+        err = validate_password_strength(v)
+        if err:
+            raise ValueError(err)
+        return v
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

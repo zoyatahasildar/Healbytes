@@ -2,7 +2,7 @@ import enum
 from decimal import Decimal
 from typing import List, Optional
 
-from sqlalchemy import ForeignKey, Integer, JSON, Numeric, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, JSON, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin
@@ -35,6 +35,9 @@ class DoctorProfile(Base, TimestampMixin):
     )
     verification_status: Mapped[str] = mapped_column(
         String(30), default=VerificationStatus.VERIFIED.value, nullable=False
+    )
+    is_online: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
     )
 
     user = relationship("User", back_populates="doctor_profile")

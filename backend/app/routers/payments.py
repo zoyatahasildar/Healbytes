@@ -302,10 +302,17 @@ def get_doctor_earnings(
     )
     successful = [p for p in payments if p.status == PaymentStatus.SUCCESS]
     pending = [p for p in payments if p.status == PaymentStatus.PENDING]
+    refunded = [p for p in payments if p.status == PaymentStatus.REFUNDED]
     total = sum((p.amount for p in successful), Decimal("0.00"))
+    pending_total = sum((p.amount for p in pending), Decimal("0.00"))
+    refunded_total = sum((p.amount for p in refunded), Decimal("0.00"))
 
     return DoctorEarningsSummary(
         total_earnings=total,
+        pending_amount=pending_total,
+        refunded_amount=refunded_total,
+        withdrawable_balance=Decimal("0.00"),
+        payouts_supported=False,
         currency="INR",
         total_successful_payments=len(successful),
         pending_payments_count=len(pending),

@@ -13,6 +13,23 @@ class AppointmentCreateRequest(BaseModel):
     reason_for_visit: Optional[str] = Field(default=None, max_length=1000)
 
 
+class AppointmentApproveRequest(BaseModel):
+    meeting_link: Optional[str] = Field(default=None, max_length=500)
+
+
+class AppointmentMeetingLinkRequest(BaseModel):
+    meeting_link: str = Field(..., min_length=5, max_length=500)
+
+
+class AppointmentNotesRequest(BaseModel):
+    consultation_notes: Optional[str] = Field(default=None, max_length=5000)
+    clinical_assessment: Optional[str] = Field(default=None, max_length=3000)
+
+
+class AppointmentCompleteRequest(AppointmentNotesRequest):
+    pass
+
+
 class AppointmentRejectRequest(BaseModel):
     rejection_reason: Optional[str] = Field(default=None, max_length=500)
 
@@ -54,6 +71,10 @@ class AppointmentResponse(BaseModel):
     rejection_reason: Optional[str] = None
     reschedule_requested_date: Optional[date] = None
     reschedule_requested_time: Optional[time] = None
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    consultation_notes: Optional[str] = None
+    clinical_assessment: Optional[str] = None
     patient: Optional[AppointmentParticipant] = None
     doctor: Optional[AppointmentParticipant] = None
     created_at: datetime

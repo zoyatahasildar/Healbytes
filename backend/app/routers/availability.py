@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_doctor
@@ -18,8 +18,17 @@ from app.schemas.availability import (
     AvailabilitySlotCreate,
     AvailabilitySlotResponse,
     AvailabilitySlotUpdate,
+    DoctorAvailabilityConfigResponse,
+    DoctorAvailabilityConfigUpdate,
+    GenerateSlotsRequest,
+    GenerateSlotsResponse,
 )
 from app.schemas.common import MessageResponse
+from app.services.availability_service import (
+    generate_slots_from_config,
+    get_or_init_availability_config,
+    save_availability_config,
+)
 
 router = APIRouter(tags=["Doctor Availability"])
 
@@ -104,6 +113,50 @@ def get_my_availability(
         AvailabilitySlot.date.asc(), AvailabilitySlot.start_time.asc()
     ).all()
     return [AvailabilitySlotResponse.model_validate(s) for s in slots]
+
+
+@router.get(
+    "/doctors/me/availability/config",
+    response_model=DoctorAvailabilityConfigResponse,
+    summary="Get recurring weekly availability, date overrides, breaks, and leave dates",
+)
+def get_my_availability_config(
+    current_user: User = Depends(require_doctor),
+    db: Session = Depends(get_db),
+) -> DoctorAvailabilityConfigResponse:
+    return get_or_init_availability_config(db, current_user.id)
+
+
+@router.put(
+    "/doctors/me/availability/config",
+    response_model=DoctorAvailabilityConfigResponse,
+    summary="Save recurring weekly availability, date overrides, breaks, and leave dates",
+)
+def update_my_availability_config(
+    payload: DoctorAvailabilityConfigUpdate,
+    current_user: User = Depends(require_doctor),
+    db: Session = Depends(get_db),
+) -> DoctorAvailabilityConfigResponse:
+    return save_availability_config(db, current_user.id, payload)
+
+
+@router.post(
+    "/doctors/me/availability/generate-slots",
+    response_model=GenerateSlotsResponse,
+    summary="Generate bookable availability slots from the doctor's weekly schedule and overrides",
+)
+def generate_my_availability_slots(
+    payload: Optional[GenerateSlotsRequest] = Body(default=None),
+    current_user: User = Depends(require_doctor),
+    db: Session = Depends(get_db),
+) -> GenerateSlotsResponse:
+    req = payload or GenerateSlotsRequest()
+    return generate_slots_from_config(
+        db,
+        doctor_id=current_user.id,
+        start_date=req.start_date,
+        days=req.days,
+    )
 
 
 @router.put(

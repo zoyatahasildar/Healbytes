@@ -1,8 +1,8 @@
 import enum
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Optional
 
-from sqlalchemy import Date, Enum, ForeignKey, Index, String, Text, Time
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, String, Text, Time
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin
@@ -16,6 +16,7 @@ class ConsultationType(str, enum.Enum):
 class AppointmentStatus(str, enum.Enum):
     PENDING = "PENDING"
     APPROVED = "APPROVED"
+    IN_PROGRESS = "IN_PROGRESS"
     REJECTED = "REJECTED"
     RESCHEDULE_REQUESTED = "RESCHEDULE_REQUESTED"
     RESCHEDULED = "RESCHEDULED"
@@ -57,6 +58,14 @@ class Appointment(Base, TimestampMixin):
     rejection_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     reschedule_requested_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     reschedule_requested_time: Mapped[Optional[time]] = mapped_column(Time, nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    consultation_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    clinical_assessment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     patient = relationship("User", foreign_keys=[patient_id])
     doctor = relationship("User", foreign_keys=[doctor_id])

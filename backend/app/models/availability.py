@@ -1,7 +1,8 @@
 import enum
 from datetime import date, datetime, time
+from typing import Any, Dict, List
 
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, Integer, Time
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, Integer, JSON, String, Time
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, utc_now
@@ -40,3 +41,32 @@ class AvailabilitySlot(Base):
 
     doctor = relationship("User", foreign_keys=[doctor_id])
     appointments = relationship("Appointment", back_populates="availability_slot")
+
+
+class DoctorAvailabilityConfig(Base):
+    __tablename__ = "doctor_availability_configs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    doctor_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True
+    )
+    timezone: Mapped[str] = mapped_column(
+        String(80), default="UTC", server_default="UTC", nullable=False
+    )
+    slot_duration_minutes: Mapped[int] = mapped_column(
+        Integer, default=30, server_default="30", nullable=False
+    )
+    weekly_schedule: Mapped[List[Dict[str, Any]]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    date_overrides: Mapped[List[Dict[str, Any]]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    unavailable_dates: Mapped[List[Dict[str, Any]]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+    doctor = relationship("User", foreign_keys=[doctor_id])
