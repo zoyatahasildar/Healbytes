@@ -1,0 +1,119 @@
+from typing import List
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.orm import Session
+
+from app.core.dependencies import get_current_user, require_patient
+from app.core.exceptions import BadRequestException, ForbiddenException, NotFoundException
+from app.database.session import get_db
+from app.models.appointment import Appointment
+from app.models.medical_record import MedicalRecord
+from app.models.user import User, UserRole
+from app.schemas.file import MedicalRecordCreateRequest, MedicalRecordResponse
+
+router = APIRouter(prefix="/medical-records", tags=["Medical Records"])
+
+
+@router.post(
+    "",
+    response_model=MedicalRecordResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a medical record entry (patient or authorized doctor)",
+)
+def create_medical_record(
+    payload: MedicalRecordCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MedicalRecordResponse:
+    if current_user.role == UserRole.PATIENT:
+        target_patient_id = current_user.id
+    else:
+        if payload.patient_id is None:
+            raise BadRequestException("patient_id is required when a doctor uploads a record.")
+        has_care = (
+            db.query(Appointment.id)
+            .filter(
+                Appointment.doctor_id == current_user.id,
+                Appointment.patient_id == payload.patient_id,
+            )
+            .first()
+        )
+        if not has_care:
+            raise ForbiddenException(
+                "You can only upload medical records for patients you have an appointment with."
+            )
+        target_patient_id = payload.patient_id
+
+    if payload.appointment_id is not None:
+        appt = (
+            db.query(Appointment)
+            .filter(Appointment.id == payload.appointment_id)
+            .first()
+        )
+        if not appt or appt.patient_id != target_patient_id:
+            raise BadRequestException("Invalid appointment_id for this patient.")
+
+    record = MedicalRecord(
+        patient_id=target_patient_id,
+        uploaded_by=current_user.id,
+        appointment_id=payload.appointment_id,
+        title=payload.title.strip(),
+        description=payload.description,
+        file_url=payload.file_url,
+        file_type=payload.file_type,
+        file_size=payload.file_size,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return MedicalRecordResponse.model_validate(record)
+
+
+@router.get(
+    "/my",
+    response_model=List[MedicalRecordResponse],
+    summary="List authenticated patient's medical records",
+)
+def get_my_records(
+    current_user: User = Depends(require_patient),
+    db: Session = Depends(get_db),
+) -> List[MedicalRecordResponse]:
+    records = (
+        db.query(MedicalRecord)
+        .filter(MedicalRecord.patient_id == current_user.id)
+        .order_by(MedicalRecord.created_at.desc())
+        .all()
+    )
+    return [MedicalRecordResponse.model_validate(r) for r in records]
+
+
+@router.get(
+    "/{record_id}",
+    response_model=MedicalRecordResponse,
+    summary="Get a medical record by ID (patient owner or authorized doctor)",
+)
+def get_medical_record(
+    record_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MedicalRecordResponse:
+    record = db.query(MedicalRecord).filter(MedicalRecord.id == record_id).first()
+    if not record:
+        raise NotFoundException("Medical record not found.")
+
+    if current_user.role == UserRole.PATIENT:
+        if record.patient_id != current_user.id:
+            raise ForbiddenException("You cannot access another patient's medical record.")
+    elif current_user.role == UserRole.DOCTOR:
+        has_care = (
+            db.query(Appointment.id)
+            .filter(
+                Appointment.doctor_id == current_user.id,
+                Appointment.patient_id == record.patient_id,
+            )
+            .first()
+        )
+        if not has_care and record.uploaded_by != current_user.id:
+            raise ForbiddenException("You are not authorized to view this medical record.")
+
+    return MedicalRecordResponse.model_validate(record)
