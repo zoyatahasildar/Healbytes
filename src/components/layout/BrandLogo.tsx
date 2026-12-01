@@ -7,12 +7,14 @@ export interface BrandLogoProps {
   href?: string;
   compact?: boolean;
   className?: string;
+  subtitle?: string;
 }
 
 export function BrandLogo({
   href = DOCTOR_ROUTES.dashboard,
   compact = false,
   className,
+  subtitle = "Doctor Portal",
 }: BrandLogoProps) {
   return (
     <Link
@@ -29,7 +31,7 @@ export function BrandLogo({
             Heal<span className="text-teal-600">Bytes</span>
           </span>
           <span className="mt-1 text-[11px] leading-none font-medium tracking-wide text-slate-500 uppercase">
-            Doctor Portal
+            {subtitle}
           </span>
         </span>
       )}

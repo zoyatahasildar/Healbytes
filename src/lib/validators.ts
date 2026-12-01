@@ -1,3 +1,5 @@
+import { PATIENT_PROFILE_LIMITS } from "@/constants/patient-profile";
+
 export type ValidationErrors<T extends string> = Partial<Record<T, string>>;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -89,15 +91,10 @@ function validateClinicalFields(
   return errors;
 }
 
-export interface DoctorLoginFormValues {
+function validateLoginCredentials(values: {
   email: string;
   password: string;
-  rememberMe: boolean;
-}
-
-export function validateDoctorLoginForm(
-  values: DoctorLoginFormValues
-): ValidationErrors<"email" | "password"> {
+}): ValidationErrors<"email" | "password"> {
   const errors: ValidationErrors<"email" | "password"> = {};
 
   if (!values.email.trim()) {
@@ -111,6 +108,30 @@ export function validateDoctorLoginForm(
   }
 
   return errors;
+}
+
+export interface DoctorLoginFormValues {
+  email: string;
+  password: string;
+  rememberMe: boolean;
+}
+
+export function validateDoctorLoginForm(
+  values: DoctorLoginFormValues
+): ValidationErrors<"email" | "password"> {
+  return validateLoginCredentials(values);
+}
+
+export interface PatientLoginFormValues {
+  email: string;
+  password: string;
+  rememberMe: boolean;
+}
+
+export function validatePatientLoginForm(
+  values: PatientLoginFormValues
+): ValidationErrors<"email" | "password"> {
+  return validateLoginCredentials(values);
 }
 
 export interface DoctorRegisterFormValues {
@@ -252,4 +273,162 @@ export function validateDoctorProfileUpdateForm(
       hospitalAffiliation: values.hospitalAffiliation,
     }),
   };
+}
+
+export interface PatientRegisterFormValues {
+  fullName: string;
+  email: string;
+  phoneNumber: string;
+  password: string;
+  confirmPassword: string;
+  dateOfBirth: string;
+  gender: string;
+  bloodGroup: string;
+  address: string;
+  emergencyContact: string;
+}
+
+export type PatientRegisterField = keyof PatientRegisterFormValues;
+
+export interface PatientProfileFormValues {
+  fullName: string;
+  phoneNumber: string;
+  dateOfBirth: string;
+  gender: string;
+  bloodGroup: string;
+  address: string;
+  emergencyContact: string;
+  medicalNotes: string;
+}
+
+export type PatientProfileField = keyof PatientProfileFormValues;
+
+export interface ValidatePatientProfileOptions {
+  hasExistingDateOfBirth?: boolean;
+  referenceDate?: Date;
+}
+
+export function isValidPastOrTodayDate(
+  dateStr: string,
+  referenceDate: Date = new Date()
+): boolean {
+  const trimmed = dateStr.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
+  const [year, month, day] = trimmed.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return false;
+  }
+  const todayUtc = Date.UTC(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+  return parsed.getTime() <= todayUtc;
+}
+
+interface SharedPatientProfileFieldValues {
+  fullName: string;
+  phoneNumber: string;
+  dateOfBirth: string;
+  gender: string;
+  bloodGroup: string;
+  address: string;
+  emergencyContact: string;
+}
+
+type SharedPatientProfileField = keyof SharedPatientProfileFieldValues;
+
+function validateSharedPatientProfileFields(
+  values: SharedPatientProfileFieldValues,
+  options: ValidatePatientProfileOptions = {}
+): ValidationErrors<SharedPatientProfileField> {
+  const errors: ValidationErrors<SharedPatientProfileField> = {};
+
+  const trimmedName = values.fullName.trim();
+  if (!trimmedName) {
+    errors.fullName = "Full name is required.";
+  } else if (trimmedName.length < PATIENT_PROFILE_LIMITS.fullNameMin) {
+    errors.fullName = `Full name must be at least ${PATIENT_PROFILE_LIMITS.fullNameMin} characters.`;
+  } else if (trimmedName.length > PATIENT_PROFILE_LIMITS.fullNameMax) {
+    errors.fullName = `Full name must not exceed ${PATIENT_PROFILE_LIMITS.fullNameMax} characters.`;
+  }
+
+  const trimmedPhone = values.phoneNumber.trim();
+  if (!trimmedPhone) {
+    errors.phoneNumber = "Phone number is required.";
+  } else if (trimmedPhone.length > PATIENT_PROFILE_LIMITS.phoneMax) {
+    errors.phoneNumber = `Phone number must not exceed ${PATIENT_PROFILE_LIMITS.phoneMax} characters.`;
+  } else if (!isValidPhoneNumber(trimmedPhone)) {
+    errors.phoneNumber = "Enter a valid phone number (10 to 15 digits).";
+  }
+
+  const dob = values.dateOfBirth.trim();
+  if (!dob && options.hasExistingDateOfBirth) {
+    errors.dateOfBirth = "Date of birth cannot be cleared once set.";
+  } else if (dob && !isValidPastOrTodayDate(dob, options.referenceDate)) {
+    errors.dateOfBirth =
+      "Enter a valid date of birth that is not in the future.";
+  }
+
+  if (values.gender.trim().length > PATIENT_PROFILE_LIMITS.genderMax) {
+    errors.gender = `Gender must not exceed ${PATIENT_PROFILE_LIMITS.genderMax} characters.`;
+  }
+
+  if (values.bloodGroup.trim().length > PATIENT_PROFILE_LIMITS.bloodGroupMax) {
+    errors.bloodGroup = `Blood group must not exceed ${PATIENT_PROFILE_LIMITS.bloodGroupMax} characters.`;
+  }
+
+  if (
+    values.emergencyContact.trim().length >
+    PATIENT_PROFILE_LIMITS.emergencyContactMax
+  ) {
+    errors.emergencyContact = `Emergency contact must not exceed ${PATIENT_PROFILE_LIMITS.emergencyContactMax} characters.`;
+  }
+
+  if (values.address.trim().length > PATIENT_PROFILE_LIMITS.addressMax) {
+    errors.address = `Address must not exceed ${PATIENT_PROFILE_LIMITS.addressMax} characters.`;
+  }
+
+  return errors;
+}
+
+export function validatePatientRegisterForm(
+  values: PatientRegisterFormValues
+): ValidationErrors<PatientRegisterField> {
+  const errors: ValidationErrors<PatientRegisterField> =
+    validateSharedPatientProfileFields(values);
+
+  if (!values.email.trim()) {
+    errors.email = "Email address is required.";
+  } else if (!isValidEmail(values.email)) {
+    errors.email = "Enter a valid email address.";
+  }
+
+  const passwordError = validatePasswordStrength(values.password);
+  if (passwordError) {
+    errors.password = passwordError;
+  } else if (values.password.length > 128) {
+    errors.password = "Password must not exceed 128 characters.";
+  }
+
+  if (!values.confirmPassword) {
+    errors.confirmPassword = "Please confirm your password.";
+  } else if (values.confirmPassword !== values.password) {
+    errors.confirmPassword = "Passwords do not match.";
+  }
+
+  return errors;
+}
+
+export function validatePatientProfileForm(
+  values: PatientProfileFormValues,
+  options: ValidatePatientProfileOptions = {}
+): ValidationErrors<PatientProfileField> {
+  // medicalNotes is optional with no arbitrary frontend length limit per backend schema.
+  return validateSharedPatientProfileFields(values, options);
 }
