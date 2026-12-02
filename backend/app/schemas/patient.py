@@ -44,6 +44,8 @@ class DoctorPatientAppointmentItem(BaseModel):
     consultation_type: str
     status: str
     reason_for_visit: Optional[str] = None
+    clinical_assessment: Optional[str] = None
+    consultation_notes: Optional[str] = None
 
 
 class DoctorPatientPrescriptionItem(BaseModel):

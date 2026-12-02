@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.dependencies import require_doctor, require_patient
+from app.core.dependencies import get_current_user, require_doctor, require_patient
 from app.core.exceptions import (
     BadRequestException,
     ConflictException,
@@ -102,6 +102,8 @@ def create_payment_order(
         currency=order_data["currency"],
         gateway="razorpay",
         gateway_order_id=order_data["order_id"],
+        gateway_qr_id=order_data.get("qr_code_id"),
+        gateway_qr_url=order_data.get("qr_image_url"),
         status=PaymentStatus.PENDING,
     )
     db.add(payment)
@@ -117,6 +119,10 @@ def create_payment_order(
         currency=order_data["currency"],
         key_id=order_data["key_id"],
         mode=order_data["mode"],
+        qr_available=bool(order_data.get("qr_available")),
+        qr_code_id=order_data.get("qr_code_id"),
+        qr_image_url=order_data.get("qr_image_url"),
+        qr_unavailable_reason=order_data.get("qr_unavailable_reason"),
     )
 
 
@@ -156,6 +162,15 @@ def verify_payment(
 
     if not is_valid:
         payment.status = PaymentStatus.FAILED
+        create_notification(
+            db=db,
+            user_id=current_user.id,
+            title="Payment Verification Failed",
+            message=f"Payment verification failed for Appointment #{payment.appointment_id}. Please try again.",
+            notification_type="PAYMENT_FAILED",
+            related_entity_id=payment.id,
+            related_entity_type="payment",
+        )
         db.commit()
         db.refresh(payment)
 
@@ -268,50 +283,27 @@ def simulate_complete_payment(
     return PaymentResponse.model_validate(payment)
 
 
-@router.post(
-    "/payments/webhook",
-    summary="Handle Razorpay webhook events with signature verification",
-)
-async def razorpay_webhook(
-    request: Request,
-    x_razorpay_signature: Optional[str] = Header(default=None),
-    db: Session = Depends(get_db),
-):
-    raw_body = await request.body()
-    if not x_razorpay_signature or not payment_service.verify_webhook_signature(
-        raw_body, x_razorpay_signature
-    ):
-        raise UnauthorizedException("Invalid Razorpay webhook signature.")
-
-    payload = payment_service.parse_webhook_payload(raw_body)
-    event = payload.get("event", "")
-    entity = (
-        payload.get("payload", {}).get("payment", {}).get("entity", {})
+def _record_payment_success_notifications(db: Session, payment: Payment) -> None:
+    patient = db.query(User).filter(User.id == payment.patient_id).first()
+    patient_name = patient.full_name if patient else f"Patient #{payment.patient_id}"
+    create_notification(
+        db=db,
+        user_id=payment.patient_id,
+        title="Payment Successful",
+        message=f"Payment of {payment.currency} {payment.amount} for Appointment #{payment.appointment_id} succeeded.",
+        notification_type="PAYMENT_SUCCESS",
+        related_entity_id=payment.id,
+        related_entity_type="payment",
     )
-    order_id = entity.get("order_id")
-    payment_id = entity.get("id")
-    method = entity.get("method")
-
-    if order_id:
-        payment = (
-            db.query(Payment)
-            .filter(Payment.gateway_order_id == order_id)
-            .first()
-        )
-        if payment:
-            if event == "payment.captured":
-                payment.status = PaymentStatus.SUCCESS
-                payment.gateway_payment_id = payment_id
-                payment.payment_method = method
-                payment.paid_at = payment_service.utc_now()
-            elif event == "payment.failed":
-                payment.status = PaymentStatus.FAILED
-                payment.gateway_payment_id = payment_id
-            elif event == "refund.processed":
-                payment.status = PaymentStatus.REFUNDED
-            db.commit()
-
-    return {"success": True, "event": event}
+    create_notification(
+        db=db,
+        user_id=payment.doctor_id,
+        title="Consultation Payment Received",
+        message=f"{patient_name} completed payment of {payment.currency} {payment.amount} for Appointment #{payment.appointment_id}.",
+        notification_type="PAYMENT_RECEIVED",
+        related_entity_id=payment.id,
+        related_entity_type="payment",
+    )
 
 
 @router.get(
@@ -330,6 +322,128 @@ def get_my_payments(
         .all()
     )
     return [PaymentResponse.model_validate(p) for p in payments]
+
+
+@router.get(
+    "/payments/{payment_id}",
+    response_model=PaymentResponse,
+    summary="Get payment status (syncing Razorpay QR status when pending)",
+)
+def get_payment_status(
+    payment_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PaymentResponse:
+    payment = db.query(Payment).filter(Payment.id == payment_id).first()
+    if not payment:
+        raise NotFoundException("Payment not found.")
+    if current_user.id not in (payment.patient_id, payment.doctor_id):
+        raise ForbiddenException("You are not authorized to view this payment.")
+
+    if (
+        payment.status == PaymentStatus.PENDING
+        and payment.gateway_qr_id
+        and settings.is_razorpay_configured
+    ):
+        qr_payment = payment_service.fetch_qr_captured_payment(payment.gateway_qr_id)
+        if qr_payment:
+            payment.status = PaymentStatus.SUCCESS
+            payment.gateway_payment_id = qr_payment.get("id")
+            payment.payment_method = qr_payment.get("method") or "upi_qr"
+            payment.paid_at = payment_service.utc_now()
+            _record_payment_success_notifications(db, payment)
+            db.commit()
+            db.refresh(payment)
+
+    return PaymentResponse.model_validate(payment)
+
+
+@router.post(
+    "/payments/webhook",
+    summary="Handle Razorpay webhook events with signature verification",
+)
+async def razorpay_webhook(
+    request: Request,
+    x_razorpay_signature: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    raw_body = await request.body()
+    if not x_razorpay_signature or not payment_service.verify_webhook_signature(
+        raw_body, x_razorpay_signature
+    ):
+        raise UnauthorizedException("Invalid Razorpay webhook signature.")
+
+    payload = payment_service.parse_webhook_payload(raw_body)
+    event = payload.get("event", "")
+    payload_obj = payload.get("payload", {})
+    entity = payload_obj.get("payment", {}).get("entity", {})
+    qr_entity = payload_obj.get("qr_code", {}).get("entity", {})
+    order_id = entity.get("order_id")
+    qr_id = qr_entity.get("id") or entity.get("qr_code_id")
+    payment_id = entity.get("id")
+    method = entity.get("method")
+
+    payment = None
+    if order_id:
+        payment = (
+            db.query(Payment)
+            .filter(Payment.gateway_order_id == order_id)
+            .first()
+        )
+    if not payment and qr_id:
+        payment = (
+            db.query(Payment)
+            .filter(Payment.gateway_qr_id == qr_id)
+            .first()
+        )
+
+    idempotent = False
+    if payment:
+        if event in ("payment.captured", "qr_code.credited"):
+            if payment.status == PaymentStatus.SUCCESS:
+                idempotent = True
+            else:
+                payment.status = PaymentStatus.SUCCESS
+                payment.gateway_payment_id = payment_id or payment.gateway_payment_id
+                payment.payment_method = method or (
+                    "upi_qr" if event == "qr_code.credited" else payment.payment_method
+                )
+                payment.paid_at = payment.paid_at or payment_service.utc_now()
+                _record_payment_success_notifications(db, payment)
+                db.commit()
+        elif event == "payment.failed":
+            if payment.status in (PaymentStatus.FAILED, PaymentStatus.SUCCESS):
+                idempotent = True
+            else:
+                payment.status = PaymentStatus.FAILED
+                payment.gateway_payment_id = payment_id or payment.gateway_payment_id
+                create_notification(
+                    db=db,
+                    user_id=payment.patient_id,
+                    title="Payment Failed",
+                    message=f"Payment for Appointment #{payment.appointment_id} failed.",
+                    notification_type="PAYMENT_FAILED",
+                    related_entity_id=payment.id,
+                    related_entity_type="payment",
+                )
+                db.commit()
+        elif event == "refund.processed":
+            if payment.status == PaymentStatus.REFUNDED:
+                idempotent = True
+            else:
+                payment.status = PaymentStatus.REFUNDED
+                create_notification(
+                    db=db,
+                    user_id=payment.patient_id,
+                    title="Payment Refunded",
+                    message=f"Refund for Appointment #{payment.appointment_id} has been processed.",
+                    notification_type="PAYMENT_REFUNDED",
+                    related_entity_id=payment.id,
+                    related_entity_type="payment",
+                )
+                db.commit()
+
+    return {"success": True, "event": event, "idempotent": idempotent}
 
 
 @router.get(

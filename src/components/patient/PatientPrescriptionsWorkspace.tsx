@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileText, Loader2, Pill, RefreshCw } from "lucide-react";
+import { Eye, FileText, Loader2, Pill, RefreshCw } from "lucide-react";
 import { usePatientAuth } from "@/hooks";
 import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/formatters";
 import { patientDashboardService } from "@/services";
-import { downloadDoctorPrescriptionPdf } from "@/services/prescriptions/doctor-prescriptions.api.adapter";
+import { fetchPrescriptionPdfBlob } from "@/services/prescriptions/doctor-prescriptions.api.adapter";
 import type { PatientDashboardPrescription } from "@/types";
+import { DocumentViewerModal } from "@/components/shared/DocumentViewerModal";
 import { PageHeader } from "@/components/layout";
 import {
   Alert,
@@ -30,7 +31,8 @@ export function PatientPrescriptionsWorkspace() {
   const [search, setSearch] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
-  const [downloadingId, setDownloadingId] = React.useState<number | null>(null);
+  const [viewingRx, setViewingRx] =
+    React.useState<PatientDashboardPrescription | null>(null);
 
   const loadPrescriptions = React.useCallback(async () => {
     if (!token) return;
@@ -82,45 +84,26 @@ export function PatientPrescriptionsWorkspace() {
     };
   }, [token]);
 
-  const handleDownloadPdf = async (rx: PatientDashboardPrescription) => {
-    if (!token) return;
-    setError(null);
-    setDownloadingId(rx.id);
-    try {
+  const loadViewedPrescription = React.useCallback(
+    async (rx: PatientDashboardPrescription, signal: AbortSignal) => {
+      if (!token) {
+        throw new Error("Authentication credentials were not provided.");
+      }
       if (env.useMockAuth) {
         const result = await patientDashboardService.downloadPrescriptionPdf(
           rx.id,
-          { token, role: "PATIENT" }
+          { token, role: "PATIENT", signal }
         );
-        const url = URL.createObjectURL(result.blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = result.filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        return;
+        return {
+          blob: result.blob,
+          mimeType: "application/pdf",
+          filename: result.filename,
+        };
       }
-      const blob = await downloadDoctorPrescriptionPdf(String(rx.id), token);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `healbytes-prescription-${rx.id}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to download prescription PDF."
-      );
-    } finally {
-      setDownloadingId(null);
-    }
-  };
+      return fetchPrescriptionPdfBlob(String(rx.id), token, signal, true);
+    },
+    [token]
+  );
 
   const visible = React.useMemo(() => {
     if (!search.trim()) return prescriptions;
@@ -137,7 +120,7 @@ export function PatientPrescriptionsWorkspace() {
     <div className="space-y-6">
       <PageHeader
         title="My Prescriptions"
-        description="Review digital e-prescriptions issued by your doctors, medication schedules, and downloadable PDFs."
+        description="Review digital e-prescriptions issued by your doctors, medication schedules, and official prescription previews."
         actions={
           <Button
             type="button"
@@ -222,13 +205,12 @@ export function PatientPrescriptionsWorkspace() {
 
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="primary"
                       size="sm"
-                      isLoading={downloadingId === rx.id}
-                      onClick={() => void handleDownloadPdf(rx)}
-                      leftIcon={<Download className="h-3.5 w-3.5" />}
+                      onClick={() => setViewingRx(rx)}
+                      leftIcon={<Eye className="h-3.5 w-3.5" />}
                     >
-                      Download PDF
+                      View Prescription
                     </Button>
                   </div>
 
@@ -275,6 +257,21 @@ export function PatientPrescriptionsWorkspace() {
           )}
         </CardContent>
       </Card>
+
+      {viewingRx && (
+        <DocumentViewerModal
+          isOpen={Boolean(viewingRx)}
+          onClose={() => setViewingRx(null)}
+          title={`Prescription RX #${viewingRx.id} — ${viewingRx.diagnosis}`}
+          subtitle={
+            viewingRx.doctor?.fullName
+              ? `Prescribed by Dr. ${viewingRx.doctor.fullName} • ${formatDateTime(viewingRx.createdAt)}`
+              : formatDateTime(viewingRx.createdAt)
+          }
+          mimeTypeHint="application/pdf"
+          loadDocument={(signal) => loadViewedPrescription(viewingRx, signal)}
+        />
+      )}
     </div>
   );
 }

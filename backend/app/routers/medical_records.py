@@ -89,6 +89,33 @@ def create_medical_record(
             related_entity_id=record.id,
             related_entity_type="medical_record",
         )
+    elif current_user.role == UserRole.PATIENT:
+        if payload.appointment_id is not None:
+            appt_doc_ids = [
+                row[0]
+                for row in db.query(Appointment.doctor_id)
+                .filter(Appointment.id == payload.appointment_id)
+                .distinct()
+                .all()
+            ]
+        else:
+            appt_doc_ids = [
+                row[0]
+                for row in db.query(Appointment.doctor_id)
+                .filter(Appointment.patient_id == current_user.id)
+                .distinct()
+                .all()
+            ]
+        for doc_id in appt_doc_ids:
+            create_notification(
+                db=db,
+                user_id=doc_id,
+                title="Medical Record Uploaded",
+                message=f"{current_user.full_name} uploaded a new medical document: {record.title}.",
+                notification_type="MEDICAL_RECORD_ADDED",
+                related_entity_id=record.id,
+                related_entity_type="medical_record",
+            )
 
     db.commit()
     db.refresh(record)

@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 import logging
 
 from fastapi import Depends, FastAPI
@@ -8,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
 from app.database.session import get_db
+from app.services.notification_service import set_main_event_loop
 from app.routers import (
     appointments,
     auth,
@@ -28,6 +31,15 @@ logging.basicConfig(
 )
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    set_main_event_loop(asyncio.get_running_loop())
+    try:
+        yield
+    finally:
+        set_main_event_loop(None)
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.APP_NAME,
@@ -38,6 +50,7 @@ def create_app() -> FastAPI:
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
+        lifespan=lifespan,
     )
 
     app.add_middleware(

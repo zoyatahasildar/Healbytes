@@ -12,6 +12,7 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { DOCTOR_PAGE_META, DOCTOR_ROUTES } from "@/constants";
+import { usePortalNotifications } from "@/context";
 import { useAuth } from "@/hooks";
 import { Avatar, Badge } from "@/components/ui";
 
@@ -23,6 +24,8 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { doctor } = useAuth();
+  const notifCtx = usePortalNotifications();
+  const unreadCount = notifCtx?.unreadCount ?? 0;
   const [quickQuery, setQuickQuery] = React.useState("");
   const pageMeta = DOCTOR_PAGE_META[pathname] ?? {
     title: "Doctor Portal",
@@ -65,7 +68,7 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
           onSubmit={handleQuickSearch}
           role="search"
           aria-label="Quick patient search"
-          className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1 transition-colors focus-within:border-sky-400 focus-within:bg-white md:flex"
+          className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1 transition-colors focus-within:border-sky-400 focus-within:bg-white xl:flex"
         >
           <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
           <input
@@ -74,7 +77,7 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
             onChange={(event) => setQuickQuery(event.target.value)}
             placeholder="Search patients..."
             aria-label="Search patients by name or ID"
-            className="w-40 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none lg:w-48"
+            className="w-44 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none 2xl:w-52"
           />
         </form>
 
@@ -116,15 +119,16 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
 
         <Link
           href={DOCTOR_ROUTES.notifications}
-          aria-label="Notifications"
+          aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
           title="Notifications"
           className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-sky-200 hover:bg-sky-50/50 hover:text-sky-600"
         >
           <Bell className="h-4 w-4" />
-          <span
-            className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-teal-500"
-            aria-hidden="true"
-          />
+          {unreadCount > 0 && (
+            <span className="absolute -top-1 -right-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-teal-600 px-1 text-[10px] font-bold text-white shadow-2xs">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
         </Link>
 
         <Link

@@ -12,6 +12,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { env } from "@/lib/env";
+import { usePortalNotifications, useToast } from "@/context";
 import { formatDateTime } from "@/lib/formatters";
 import {
   buildChatWebSocketUrl,
@@ -35,6 +36,12 @@ export function MessagesWorkspace({
   currentUserId,
   portalLabel,
 }: MessagesWorkspaceProps) {
+  const notifCtx = usePortalNotifications();
+  const { showToast } = useToast();
+  const refreshNotifsRef = React.useRef(notifCtx?.refreshNotifications);
+  React.useEffect(() => {
+    refreshNotifsRef.current = notifCtx?.refreshNotifications;
+  }, [notifCtx?.refreshNotifications]);
   const [conversations, setConversations] = React.useState<
     PlatformConversation[]
   >([]);
@@ -159,6 +166,7 @@ export function MessagesWorkspace({
         if (!active) return;
         setMessages(res.data);
         await messagesService.markConversationRead(convId, token);
+        void refreshNotifsRef.current?.();
         if (!active) return;
         setConversations((prev) =>
           prev.map((c) =>
@@ -207,6 +215,10 @@ export function MessagesWorkspace({
       socket.onmessage = (event) => {
         try {
           const parsed = JSON.parse(event.data);
+          if (parsed && typeof parsed.error === "string") {
+            setError(parsed.error);
+            return;
+          }
           const mapped = mapBackendChatMessage(parsed);
           setMessages((prev) =>
             prev.some((m) => m.id === mapped.id) ? prev : [...prev, mapped]
@@ -252,6 +264,7 @@ export function MessagesWorkspace({
           ) {
             void messagesService
               .markConversationRead(mapped.conversationId, token)
+              .then(() => refreshNotifsRef.current?.())
               .catch(() => undefined);
           }
         } catch {
@@ -296,11 +309,16 @@ export function MessagesWorkspace({
     setError(null);
 
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      const clientMessageId =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `ws_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
       wsRef.current.send(
         JSON.stringify({
           content: text,
           message_type: "TEXT",
           appointment_id: activeThread.appointmentId,
+          client_message_id: clientMessageId,
         })
       );
       setDraftMessage("");
@@ -347,9 +365,14 @@ export function MessagesWorkspace({
       });
       setDraftMessage("");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to send message right now."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Unable to send message right now.";
+      setError(msg);
+      showToast({
+        variant: "error",
+        title: "Message Failed",
+        message: msg,
+      });
     } finally {
       setIsSending(false);
     }

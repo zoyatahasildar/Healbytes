@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -10,6 +11,8 @@ import razorpay
 
 from app.core.config import settings
 from app.core.exceptions import BadRequestException
+
+logger = logging.getLogger(__name__)
 
 
 class PaymentService:
@@ -43,12 +46,53 @@ class PaymentService:
                     "notes": notes or {},
                 }
             )
+            qr_available = False
+            qr_code_id: Optional[str] = None
+            qr_image_url: Optional[str] = None
+            qr_unavailable_reason: Optional[str] = None
+
+            try:
+                qr = client.qrcode.create(
+                    {
+                        "type": "upi_qr",
+                        "name": f"HealBytes {receipt}",
+                        "usage": "single_use",
+                        "fixed_amount": True,
+                        "payment_amount": amount_paise,
+                        "description": f"HealBytes Test Consultation ({receipt})",
+                        "notes": {
+                            **(notes or {}),
+                            "order_id": str(order["id"]),
+                        },
+                    }
+                )
+                qr_code_id = qr.get("id")
+                qr_image_url = qr.get("image_url")
+                qr_available = bool(qr_code_id and qr_image_url)
+                if not qr_available:
+                    qr_unavailable_reason = (
+                        "Razorpay test account returned a QR object without a scannable image URL."
+                    )
+            except Exception as exc:
+                logger.info(
+                    "Razorpay QR creation unavailable on configured test account: %s",
+                    exc,
+                )
+                qr_unavailable_reason = (
+                    f"Razorpay QR Codes API is unavailable on this test account ({exc}). "
+                    "Using official Razorpay Test Checkout instead."
+                )
+
             return {
                 "order_id": order["id"],
                 "amount_paise": order["amount"],
                 "currency": order["currency"],
                 "key_id": settings.RAZORPAY_KEY_ID,
                 "mode": "razorpay_test",
+                "qr_available": qr_available,
+                "qr_code_id": qr_code_id,
+                "qr_image_url": qr_image_url,
+                "qr_unavailable_reason": qr_unavailable_reason,
             }
 
         # Development simulated mode when Razorpay keys are not configured
@@ -59,7 +103,28 @@ class PaymentService:
             "currency": currency.upper(),
             "key_id": "rzp_test_dev_placeholder",
             "mode": "development_simulated",
+            "qr_available": False,
+            "qr_code_id": None,
+            "qr_image_url": None,
+            "qr_unavailable_reason": (
+                "Razorpay test credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured."
+            ),
         }
+
+    def fetch_qr_captured_payment(self, qr_code_id: str) -> Optional[Dict[str, Any]]:
+        """Query Razorpay QR payments API for a settled payment on the given QR code."""
+        client = self._get_client()
+        if client is None or not qr_code_id:
+            return None
+        try:
+            res = client.qrcode.fetch_all_payments(qr_code_id)
+            items = res.get("items", []) if isinstance(res, dict) else []
+            for item in items:
+                if item.get("status") in ("captured", "authorized"):
+                    return item
+        except Exception as exc:
+            logger.debug("Unable to fetch QR payment status for %s: %s", qr_code_id, exc)
+        return None
 
     def generate_expected_signature(self, order_id: str, payment_id: str) -> str:
         secret = (

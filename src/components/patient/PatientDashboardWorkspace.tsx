@@ -11,10 +11,17 @@ import {
   patientDashboardService,
 } from "@/services";
 import type {
+  PatientDashboardMedicalRecord,
+  PatientDashboardPrescription,
   PatientDashboardSectionKey,
   PatientDashboardSectionResult,
   PatientDashboardSnapshot,
 } from "@/types";
+import { env } from "@/lib/env";
+import { formatDateOnlyConsistent } from "@/lib/patient-dashboard.helpers";
+import { medicalRecordsService } from "@/services/medical-records/medical-records.service";
+import { fetchPrescriptionPdfBlob } from "@/services/prescriptions/doctor-prescriptions.api.adapter";
+import { DocumentViewerModal } from "@/components/shared/DocumentViewerModal";
 import { PageHeader } from "@/components/layout";
 import { ClinicalBreakdownCard } from "@/components/shared/ClinicalChartCard";
 import { Alert, Badge, Button, Card, CardContent } from "@/components/ui";
@@ -144,6 +151,11 @@ export function PatientDashboardWorkspace() {
     React.useState<number | null>(null);
   const [prescriptionDownloadError, setPrescriptionDownloadError] =
     React.useState<string | null>(null);
+  const [viewedDoc, setViewedDoc] = React.useState<
+    | { kind: "prescription"; item: PatientDashboardPrescription }
+    | { kind: "record"; item: PatientDashboardMedicalRecord }
+    | null
+  >(null);
 
   const accessTokenRef = React.useRef<string | null>(accessToken);
   React.useEffect(() => {
@@ -889,7 +901,7 @@ export function PatientDashboardWorkspace() {
         <ClinicalBreakdownCard
           title="Personal Care Summary"
           description="Unified overview of your booked appointments, clinical documents, prescriptions, and alerts."
-          totalLabel="Care Items Tracked"
+          totalLabel="Care & Alert Items"
           totalValue={
             (snapshot.appointments.status === "fulfilled"
               ? snapshot.appointments.data.length
@@ -899,6 +911,9 @@ export function PatientDashboardWorkspace() {
               : 0) +
             (snapshot.prescriptions.status === "fulfilled"
               ? snapshot.prescriptions.data.length
+              : 0) +
+            (snapshot.notifications.status === "fulfilled"
+              ? snapshot.notifications.data.length
               : 0)
           }
           badge={
@@ -960,6 +975,7 @@ export function PatientDashboardWorkspace() {
             <RecentRecordsCard
               section={snapshot?.medicalRecords ?? null}
               isLoading={isInitialLoading}
+              onViewRecord={(record) => setViewedDoc({ kind: "record", item: record })}
               onRetry={() => void retrySection("medicalRecords")}
             />
 
@@ -968,6 +984,9 @@ export function PatientDashboardWorkspace() {
               isLoading={isInitialLoading}
               downloadingPrescriptionId={downloadingPrescriptionId}
               downloadError={prescriptionDownloadError}
+              onViewPrescription={(rx) =>
+                setViewedDoc({ kind: "prescription", item: rx })
+              }
               onDownloadPdf={(id) => void handleDownloadPrescriptionPdf(id)}
               onRetry={() => void retrySection("prescriptions")}
             />
@@ -993,6 +1012,59 @@ export function PatientDashboardWorkspace() {
           </div>
         </div>
       </div>
+
+      {viewedDoc && (
+        <DocumentViewerModal
+          isOpen={Boolean(viewedDoc)}
+          onClose={() => setViewedDoc(null)}
+          title={
+            viewedDoc.kind === "prescription"
+              ? `Prescription RX #${viewedDoc.item.id} — ${viewedDoc.item.diagnosis}`
+              : viewedDoc.item.title
+          }
+          subtitle={
+            viewedDoc.kind === "prescription"
+              ? `Issued ${formatDateOnlyConsistent(viewedDoc.item.createdAt, { includeYear: true })}`
+              : `Uploaded ${formatDateOnlyConsistent(viewedDoc.item.createdAt, { includeYear: true })}`
+          }
+          mimeTypeHint={
+            viewedDoc.kind === "prescription"
+              ? "application/pdf"
+              : viewedDoc.item.fileType
+          }
+          loadDocument={async (signal) => {
+            const activeToken =
+              accessTokenRef.current ?? readStoredPatientAccessToken();
+            if (!activeToken) {
+              throw new Error("Authentication credentials were not provided.");
+            }
+            if (viewedDoc.kind === "prescription") {
+              if (env.useMockAuth) {
+                const res = await patientDashboardService.downloadPrescriptionPdf(
+                  viewedDoc.item.id,
+                  { token: activeToken, role: "PATIENT", signal }
+                );
+                return {
+                  blob: res.blob,
+                  mimeType: "application/pdf",
+                  filename: res.filename,
+                };
+              }
+              return fetchPrescriptionPdfBlob(
+                String(viewedDoc.item.id),
+                activeToken,
+                signal,
+                true
+              );
+            }
+            return medicalRecordsService.fetchFileBlob(
+              viewedDoc.item.fileUrl,
+              activeToken,
+              signal
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

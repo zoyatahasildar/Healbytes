@@ -13,6 +13,7 @@ class MessageCreateRequest(BaseModel):
     conversation_id: Optional[str] = Field(default=None, max_length=120)
     message_type: MessageType = MessageType.TEXT
     attachment_url: Optional[str] = Field(default=None, max_length=500)
+    client_message_id: Optional[str] = Field(default=None, max_length=80)
 
 
 class MessageResponse(BaseModel):

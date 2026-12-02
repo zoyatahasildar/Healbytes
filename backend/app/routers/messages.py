@@ -11,6 +11,7 @@ from app.core.exceptions import BadRequestException, ForbiddenException, NotFoun
 from app.database.session import get_db
 from app.models.appointment import Appointment
 from app.models.message import Message, MessageType
+from app.models.notification import Notification
 from app.models.user import User, UserRole
 from app.schemas.common import MessageResponse as GenericMessageResponse
 from app.schemas.message import (
@@ -20,7 +21,7 @@ from app.schemas.message import (
     MessageResponse,
 )
 from app.services.email_service import email_service
-from app.services.notification_service import create_notification
+from app.services.notification_service import create_notification, schedule_on_main_loop
 
 router = APIRouter(tags=["Messages & Chat"])
 
@@ -110,6 +111,13 @@ def _has_messaging_relationship(db: Session, user_a_id: int, user_b_id: int) -> 
     return appt is not None
 
 
+def _format_sender_label(user: User) -> str:
+    name = (user.full_name or "").strip() or "User"
+    if user.role == UserRole.DOCTOR and not name.lower().startswith("dr."):
+        return f"Dr. {name}"
+    return name
+
+
 def _should_send_message_email(db: Session, receiver_id: int, sender_id: int) -> bool:
     cutoff = datetime.now(timezone.utc) - timedelta(
         minutes=settings.MESSAGE_EMAIL_COOLDOWN_MINUTES
@@ -172,7 +180,23 @@ def send_message(
     if parsed and {current_user.id, receiver.id} != set(parsed):
         raise ForbiddenException("Invalid conversation_id for these participants.")
 
+    client_msg_id = (
+        payload.client_message_id.strip() if payload.client_message_id else None
+    )
+    if client_msg_id:
+        existing_msg = (
+            db.query(Message)
+            .filter(
+                Message.sender_id == current_user.id,
+                Message.client_message_id == client_msg_id,
+            )
+            .first()
+        )
+        if existing_msg:
+            return MessageResponse.model_validate(existing_msg)
+
     send_email_flag = _should_send_message_email(db, receiver.id, current_user.id)
+    sender_label = _format_sender_label(current_user)
 
     msg = Message(
         appointment_id=payload.appointment_id,
@@ -182,6 +206,7 @@ def send_message(
         content=payload.content,
         message_type=payload.message_type,
         attachment_url=payload.attachment_url,
+        client_message_id=client_msg_id,
     )
     db.add(msg)
     db.flush()
@@ -190,7 +215,7 @@ def send_message(
         db=db,
         user_id=receiver.id,
         title="New Message",
-        message=f"You have a new message from {current_user.full_name}.",
+        message=f"New message from {sender_label}.",
         notification_type="NEW_MESSAGE",
         related_entity_id=msg.id,
         related_entity_type="message",
@@ -198,6 +223,10 @@ def send_message(
 
     db.commit()
     db.refresh(msg)
+
+    serialized = MessageResponse.model_validate(msg).model_dump(mode="json")
+    if ws_manager.active_connections.get(conversation_id):
+        schedule_on_main_loop(ws_manager.broadcast(conversation_id, serialized))
 
     if send_email_flag:
         email_service.send_new_message_notification(
@@ -327,7 +356,7 @@ def mark_conversation_messages_read(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> GenericMessageResponse:
-    _ensure_conversation_access(db, conversation_id, current_user.id)
+    msgs = _ensure_conversation_access(db, conversation_id, current_user.id)
     updated = (
         db.query(Message)
         .filter(
@@ -337,6 +366,19 @@ def mark_conversation_messages_read(
         )
         .update({"read_at": datetime.now(timezone.utc)}, synchronize_session=False)
     )
+    incoming_msg_ids = [m.id for m in msgs if m.receiver_id == current_user.id]
+    if incoming_msg_ids:
+        (
+            db.query(Notification)
+            .filter(
+                Notification.user_id == current_user.id,
+                Notification.notification_type == "NEW_MESSAGE",
+                Notification.related_entity_type == "message",
+                Notification.related_entity_id.in_(incoming_msg_ids),
+                Notification.is_read.is_(False),
+            )
+            .update({"is_read": True}, synchronize_session=False)
+        )
     db.commit()
     return GenericMessageResponse(
         success=True,
@@ -452,6 +494,7 @@ async def websocket_chat(
         return
 
     await ws_manager.connect(conversation_id, websocket)
+    sender_label = _format_sender_label(user)
     try:
         while True:
             data = await websocket.receive_json()
@@ -464,30 +507,60 @@ async def websocket_chat(
             )
             attachment_url = data.get("attachment_url")
             appointment_id = data.get("appointment_id")
-
-            msg = Message(
-                appointment_id=appointment_id,
-                conversation_id=conversation_id,
-                sender_id=user.id,
-                receiver_id=other_id,
-                content=content,
-                message_type=msg_type,
-                attachment_url=attachment_url,
+            raw_client_id = data.get("client_message_id")
+            client_msg_id = (
+                str(raw_client_id).strip()[:80]
+                if isinstance(raw_client_id, str) and raw_client_id.strip()
+                else None
             )
-            db.add(msg)
-            db.flush()
 
-            create_notification(
-                db=db,
-                user_id=other_id,
-                title="New Message",
-                message=f"You have a new message from {user.full_name}.",
-                notification_type="NEW_MESSAGE",
-                related_entity_id=msg.id,
-                related_entity_type="message",
-            )
-            db.commit()
-            db.refresh(msg)
+            try:
+                if client_msg_id:
+                    existing_msg = (
+                        db.query(Message)
+                        .filter(
+                            Message.sender_id == user.id,
+                            Message.client_message_id == client_msg_id,
+                        )
+                        .first()
+                    )
+                    if existing_msg:
+                        serialized = MessageResponse.model_validate(
+                            existing_msg
+                        ).model_dump(mode="json")
+                        await ws_manager.broadcast(conversation_id, serialized)
+                        continue
+
+                msg = Message(
+                    appointment_id=appointment_id,
+                    conversation_id=conversation_id,
+                    sender_id=user.id,
+                    receiver_id=other_id,
+                    content=content,
+                    message_type=msg_type,
+                    attachment_url=attachment_url,
+                    client_message_id=client_msg_id,
+                )
+                db.add(msg)
+                db.flush()
+
+                create_notification(
+                    db=db,
+                    user_id=other_id,
+                    title="New Message",
+                    message=f"New message from {sender_label}.",
+                    notification_type="NEW_MESSAGE",
+                    related_entity_id=msg.id,
+                    related_entity_type="message",
+                )
+                db.commit()
+                db.refresh(msg)
+            except Exception:
+                db.rollback()
+                await websocket.send_json(
+                    {"error": "Unable to persist message. Please retry."}
+                )
+                continue
 
             serialized = MessageResponse.model_validate(msg).model_dump(mode="json")
             await ws_manager.broadcast(conversation_id, serialized)

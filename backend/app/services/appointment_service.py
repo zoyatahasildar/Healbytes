@@ -201,6 +201,18 @@ def request_appointment(
         related_entity_id=appointment.id,
         related_entity_type="appointment",
     )
+    create_notification(
+        db=db,
+        user_id=patient.id,
+        title="Appointment Booked",
+        message=(
+            f"Your {consultation_type.value.lower().replace('_', '-')} appointment request with "
+            f"Dr. {doctor.full_name} on {slot.date.isoformat()} at {slot.start_time.strftime('%H:%M')} was submitted."
+        ),
+        notification_type="APPOINTMENT_BOOKED",
+        related_entity_id=appointment.id,
+        related_entity_type="appointment",
+    )
 
     db.commit()
     db.refresh(appointment)

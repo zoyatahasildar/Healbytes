@@ -34,6 +34,8 @@ interface BackendPatientAppointmentItem {
   consultation_type: "IN_PERSON" | "VIRTUAL";
   status: string;
   reason_for_visit?: string | null;
+  clinical_assessment?: string | null;
+  consultation_notes?: string | null;
 }
 
 interface BackendPatientPrescriptionItem {
@@ -150,6 +152,17 @@ function mapApptStatus(rawStatus: string) {
   }
 }
 
+function deriveFileName(title: string, mimeType: string): string {
+  const cleanTitle = title.trim() || "medical-document";
+  if (/\.[a-z0-9]{2,5}$/i.test(cleanTitle)) return cleanTitle;
+  const lower = (mimeType || "").toLowerCase();
+  if (lower.includes("pdf")) return `${cleanTitle}.pdf`;
+  if (lower.includes("png")) return `${cleanTitle}.png`;
+  if (lower.includes("jpeg") || lower.includes("jpg")) return `${cleanTitle}.jpg`;
+  if (lower.includes("webp")) return `${cleanTitle}.webp`;
+  return cleanTitle;
+}
+
 function mapMedicalRecord(raw: BackendMedicalRecordItem): PatientMedicalRecord {
   const normalized = normalizeMedicalRecordCategory(raw.category ?? "other");
   return {
@@ -160,13 +173,16 @@ function mapMedicalRecord(raw: BackendMedicalRecordItem): PatientMedicalRecord {
     category: normalized.category,
     classificationStatus: normalized.classificationStatus,
     recordedAt: raw.created_at,
-    uploadedBy: `User #${raw.uploaded_by}`,
+    uploadedBy:
+      raw.uploaded_by === raw.patient_id
+        ? "Uploaded by Patient"
+        : "Uploaded by Doctor",
     sourceFacility: raw.source_facility ?? undefined,
     summary: raw.description ?? undefined,
     fileReference: raw.file_url
       ? {
           documentId: String(raw.id),
-          fileName: raw.title,
+          fileName: deriveFileName(raw.title, raw.file_type),
           mimeType: raw.file_type,
           sizeLabel: `${Math.max(1, Math.round(raw.file_size / 1024))} KB`,
           downloadEndpoint: raw.file_url,
@@ -210,7 +226,21 @@ function mapDoctorPatient(raw: BackendDoctorPatientRecord): DoctorPatientRecord 
       status: mapApptStatus(a.status),
       reason: a.reason_for_visit ?? undefined,
     })),
-    consultations: [],
+    consultations: (raw.appointment_history ?? [])
+      .filter(
+        (a) =>
+          a.status === "COMPLETED" ||
+          a.status === "IN_PROGRESS" ||
+          Boolean(a.clinical_assessment || a.consultation_notes)
+      )
+      .map((a) => ({
+        id: String(a.id),
+        date: a.appointment_date,
+        mode: a.consultation_type === "VIRTUAL" ? "video" : "in_person",
+        chiefComplaint: a.reason_for_visit || "Clinical consultation",
+        assessment:
+          a.clinical_assessment || a.consultation_notes || undefined,
+      })),
     prescriptions: (raw.prescriptions ?? []).map((p) => ({
       id: String(p.id),
       prescribedAt: p.prescribed_at,

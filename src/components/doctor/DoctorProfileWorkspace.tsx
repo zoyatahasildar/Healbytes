@@ -14,6 +14,7 @@ import {
   User,
 } from "lucide-react";
 import { DOCTOR_ROUTES, MEDICAL_SPECIALIZATIONS } from "@/constants";
+import { useToast } from "@/context";
 import { useAuth } from "@/hooks";
 import { env } from "@/lib/env";
 import {
@@ -65,6 +66,7 @@ function toFormValues(
 
 export function DoctorProfileWorkspace() {
   const { doctor, token, syncDoctorProfile } = useAuth();
+  const { showToast } = useToast();
 
   const [savedProfile, setSavedProfile] = React.useState<DoctorProfile | null>(
     doctor
@@ -176,18 +178,24 @@ export function DoctorProfileWorkspace() {
       setSavedProfile(response.data);
       setIsAvailable(response.data.isAvailable);
       syncDoctorProfile(response.data);
-      setSuccessMessage(
+      const availMsg =
         response.message ||
-          (response.data.isAvailable
-            ? "You are now listed as accepting consultations."
-            : "Consultation availability has been paused.")
-      );
+        (response.data.isAvailable
+          ? "You are now listed as accepting consultations."
+          : "Consultation availability has been paused.");
+      setSuccessMessage(availMsg);
+      showToast({
+        variant: "success",
+        title: "Availability Updated",
+        message: availMsg,
+      });
     } catch (error) {
-      setFormError(
+      const msg =
         error instanceof Error
           ? error.message
-          : "Unable to update availability status."
-      );
+          : "Unable to update availability status.";
+      setFormError(msg);
+      showToast({ variant: "error", title: "Update Failed", message: msg });
     } finally {
       setIsTogglingAvailability(false);
     }
@@ -226,15 +234,21 @@ export function DoctorProfileWorkspace() {
       setValues(toFormValues(response.data));
       setIsAvailable(response.data.isAvailable);
       syncDoctorProfile(response.data);
-      setSuccessMessage(
-        response.message || "Your clinical profile has been saved."
-      );
+      const savedMsg =
+        response.message || "Your clinical profile has been saved.";
+      setSuccessMessage(savedMsg);
+      showToast({
+        variant: "success",
+        title: "Profile Saved",
+        message: savedMsg,
+      });
     } catch (error) {
-      setFormError(
+      const msg =
         error instanceof Error
           ? error.message
-          : "Unable to save profile changes right now. Please try again."
-      );
+          : "Unable to save profile changes right now. Please try again.";
+      setFormError(msg);
+      showToast({ variant: "error", title: "Save Failed", message: msg });
     } finally {
       setIsSaving(false);
     }

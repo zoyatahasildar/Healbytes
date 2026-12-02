@@ -40,6 +40,10 @@ class Payment(Base, TimestampMixin):
         String(120), nullable=True, index=True
     )
     gateway_signature: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    gateway_qr_id: Mapped[Optional[str]] = mapped_column(
+        String(120), nullable=True, index=True
+    )
+    gateway_qr_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     status: Mapped[PaymentStatus] = mapped_column(
         Enum(PaymentStatus, name="payment_status_enum"),
         default=PaymentStatus.PENDING,

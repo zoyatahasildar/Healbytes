@@ -15,6 +15,7 @@ import {
   Video,
 } from "lucide-react";
 import { DOCTOR_ROUTES } from "@/constants";
+import { useToast } from "@/context";
 import { useAuth } from "@/hooks";
 import { formatDateOnly, formatDateTime, formatTimeOnly } from "@/lib/formatters";
 import { doctorAppointmentsService } from "@/services";
@@ -39,6 +40,7 @@ type ConsultationTab = "active" | "upcoming" | "completed" | "all";
 
 export function DoctorConsultationsWorkspace() {
   const { token } = useAuth();
+  const { showToast } = useToast();
 
   const [consultations, setConsultations] = React.useState<DoctorAppointment[]>(
     []
@@ -177,6 +179,7 @@ export function DoctorConsultationsWorkspace() {
   };
 
   const handleStartConsultation = async (appt: DoctorAppointment) => {
+    if (busyAction) return;
     setBusyAction("start");
     setError(null);
     setFeedback(null);
@@ -186,20 +189,21 @@ export function DoctorConsultationsWorkspace() {
         token ?? undefined
       );
       upsertConsultation(res.data.appointment);
-      setFeedback(
-        `Consultation with ${appt.patientName} is now In Progress.`
-      );
+      const msg = `Consultation with ${appt.patientName} is now In Progress.`;
+      setFeedback(msg);
+      showToast({ variant: "info", title: "Consultation Started", message: msg });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to start consultation."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Unable to start consultation.";
+      setError(msg);
+      showToast({ variant: "error", title: "Consultation Error", message: msg });
     } finally {
       setBusyAction(null);
     }
   };
 
   const handleSaveMeetingLink = async () => {
-    if (!selected || !doctorAppointmentsService.updateMeetingLink) return;
+    if (!selected || !doctorAppointmentsService.updateMeetingLink || busyAction) return;
     if (!meetingDraft.trim()) {
       setError("Enter a valid HTTPS virtual consultation URL.");
       return;
@@ -214,18 +218,21 @@ export function DoctorConsultationsWorkspace() {
         token ?? undefined
       );
       upsertConsultation(res.data);
-      setFeedback("Virtual consultation link updated.");
+      const msg = "Virtual consultation link updated.";
+      setFeedback(msg);
+      showToast({ variant: "success", title: "Meeting Link Saved", message: msg });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to update meeting link."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Unable to update meeting link.";
+      setError(msg);
+      showToast({ variant: "error", title: "Meeting Link Error", message: msg });
     } finally {
       setBusyAction(null);
     }
   };
 
   const handleSaveNotes = async () => {
-    if (!selected || !doctorAppointmentsService.updateConsultationNotes) return;
+    if (!selected || !doctorAppointmentsService.updateConsultationNotes || busyAction) return;
     setBusyAction("notes");
     setError(null);
     setFeedback(null);
@@ -239,17 +246,21 @@ export function DoctorConsultationsWorkspace() {
         token ?? undefined
       );
       upsertConsultation(res.data);
-      setFeedback("Clinical assessment and consultation notes saved.");
+      const msg = "Clinical assessment and consultation notes saved.";
+      setFeedback(msg);
+      showToast({ variant: "success", title: "Clinical Notes Saved", message: msg });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to save clinical notes."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Unable to save clinical notes.";
+      setError(msg);
+      showToast({ variant: "error", title: "Save Notes Error", message: msg });
     } finally {
       setBusyAction(null);
     }
   };
 
   const handleComplete = async (appt: DoctorAppointment) => {
+    if (busyAction) return;
     setBusyAction("complete");
     setError(null);
     setFeedback(null);
@@ -263,13 +274,16 @@ export function DoctorConsultationsWorkspace() {
         }
       );
       upsertConsultation(res.data.appointment);
-      setFeedback(`Consultation with ${appt.patientName} marked Completed.`);
+      const msg = `Consultation with ${appt.patientName} marked Completed.`;
+      setFeedback(msg);
+      showToast({ variant: "success", title: "Consultation Completed", message: msg });
     } catch (err) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Unable to complete consultation."
-      );
+          : "Unable to complete consultation.";
+      setError(msg);
+      showToast({ variant: "error", title: "Completion Failed", message: msg });
     } finally {
       setBusyAction(null);
     }

@@ -17,6 +17,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { DOCTOR_ROUTES } from "@/constants";
+import { useToast } from "@/context";
 import { useAuth } from "@/hooks";
 import { cn } from "@/lib/cn";
 import { filterDoctorAppointments } from "@/lib/doctor-appointments.validators";
@@ -75,6 +76,7 @@ type DashboardQueueTab = "upcoming" | "today" | "pending";
 
 export function DashboardOverviewShell() {
   const { doctor, token, syncDoctorProfile } = useAuth();
+  const { showToast } = useToast();
 
   const [profile, setProfile] = React.useState<DoctorProfile | null>(doctor);
   const [appointments, setAppointments] = React.useState<DoctorAppointment[]>(
@@ -308,12 +310,18 @@ export function DashboardOverviewShell() {
       );
       replaceUpdatedAppointment(response.data.appointment);
       setActionSuccess(response.data.notificationNotice);
+      showToast({
+        variant: "success",
+        title: "Appointment Approved",
+        message: response.data.notificationNotice,
+      });
     } catch (error) {
-      setActionError(
+      const msg =
         error instanceof Error
           ? error.message
-          : "Could not approve this appointment."
-      );
+          : "Could not approve this appointment.";
+      setActionError(msg);
+      showToast({ variant: "error", title: "Approval Failed", message: msg });
     } finally {
       setBusyAppointmentId(null);
     }
@@ -331,6 +339,11 @@ export function DashboardOverviewShell() {
       );
       replaceUpdatedAppointment(response.data.appointment);
       setActionSuccess(response.data.notificationNotice);
+      showToast({
+        variant: "info",
+        title: "Consultation Started",
+        message: response.data.notificationNotice,
+      });
       if (
         response.data.appointment.meetingUrl &&
         typeof window !== "undefined"
@@ -342,11 +355,16 @@ export function DashboardOverviewShell() {
         );
       }
     } catch (error) {
-      setActionError(
+      const msg =
         error instanceof Error
           ? error.message
-          : "Could not start virtual consultation."
-      );
+          : "Could not start virtual consultation.";
+      setActionError(msg);
+      showToast({
+        variant: "error",
+        title: "Start Consultation Failed",
+        message: msg,
+      });
     } finally {
       setBusyAppointmentId(null);
     }
@@ -364,12 +382,18 @@ export function DashboardOverviewShell() {
       );
       replaceUpdatedAppointment(response.data.appointment);
       setActionSuccess(response.data.notificationNotice);
+      showToast({
+        variant: "success",
+        title: "Appointment Completed",
+        message: response.data.notificationNotice,
+      });
     } catch (error) {
-      setActionError(
+      const msg =
         error instanceof Error
           ? error.message
-          : "Could not mark appointment as completed."
-      );
+          : "Could not mark appointment as completed.";
+      setActionError(msg);
+      showToast({ variant: "error", title: "Completion Failed", message: msg });
     } finally {
       setBusyAppointmentId(null);
     }

@@ -41,7 +41,7 @@ const FOOD_LABEL_MAP = new Map(
   FOOD_TIMING_OPTIONS.map((item) => [item.value, item.label])
 );
 
-const VALID_RX_ID_REGEX = /^[a-zA-Z0-9_-]{3,64}$/;
+const VALID_RX_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export function isValidPrescriptionId(prescriptionId: string): boolean {
   return VALID_RX_ID_REGEX.test(prescriptionId.trim());

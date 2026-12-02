@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileText, Paperclip, ShieldAlert } from "lucide-react";
+import { Download, Eye, FileText, Paperclip, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/hooks";
 import { env } from "@/lib/env";
 import {
@@ -13,6 +13,7 @@ import {
 import { formatDateTime } from "@/lib/formatters";
 import { medicalRecordsService } from "@/services";
 import type { MedicalRecordCategory, PatientMedicalRecord } from "@/types";
+import { DocumentViewerModal } from "@/components/shared/DocumentViewerModal";
 import { Alert, Badge, Button, Select } from "@/components/ui";
 
 export interface MedicalRecordsSectionProps {
@@ -26,6 +27,8 @@ export function MedicalRecordsSection({ records }: MedicalRecordsSectionProps) {
   >("all");
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
   const [downloadError, setDownloadError] = React.useState<string | null>(null);
+  const [viewingRecord, setViewingRecord] =
+    React.useState<PatientMedicalRecord | null>(null);
 
   const categoryCounts = React.useMemo(() => {
     const map = new Map<MedicalRecordCategory, number>();
@@ -200,16 +203,27 @@ export function MedicalRecordsSection({ records }: MedicalRecordsSectionProps) {
                         </div>
                         {!env.useMockAuth &&
                         record.fileReference.downloadEndpoint ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            isLoading={downloadingId === record.id}
-                            onClick={() => void handleDownload(record)}
-                            leftIcon={<Download className="h-3.5 w-3.5" />}
-                          >
-                            Download File
-                          </Button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              onClick={() => setViewingRecord(record)}
+                              leftIcon={<Eye className="h-3.5 w-3.5" />}
+                            >
+                              View
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              isLoading={downloadingId === record.id}
+                              onClick={() => void handleDownload(record)}
+                              leftIcon={<Download className="h-3.5 w-3.5" />}
+                            >
+                              Download
+                            </Button>
+                          </div>
                         ) : (
                           <span className="font-mono text-[11px] text-slate-400">
                             Ref: {record.fileReference.documentId}
@@ -228,6 +242,23 @@ export function MedicalRecordsSection({ records }: MedicalRecordsSectionProps) {
             );
           })}
         </div>
+      )}
+
+      {viewingRecord && viewingRecord.fileReference?.downloadEndpoint && (
+        <DocumentViewerModal
+          isOpen={Boolean(viewingRecord)}
+          onClose={() => setViewingRecord(null)}
+          title={viewingRecord.title}
+          subtitle={`${getMedicalRecordCategoryLabel(viewingRecord.category)} • ${formatDateTime(viewingRecord.recordedAt)}`}
+          mimeTypeHint={viewingRecord.fileReference.mimeType}
+          loadDocument={(signal) =>
+            medicalRecordsService.fetchFileBlob(
+              viewingRecord.fileReference!.downloadEndpoint!,
+              token,
+              signal
+            )
+          }
+        />
       )}
     </div>
   );

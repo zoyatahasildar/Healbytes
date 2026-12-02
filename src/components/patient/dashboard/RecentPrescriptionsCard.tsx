@@ -1,4 +1,4 @@
-import { Download, FileText, Pill, RefreshCw } from "lucide-react";
+import { Eye, FileText, Pill, RefreshCw } from "lucide-react";
 import {
   formatDateOnlyConsistent,
   selectRecentPrescriptions,
@@ -23,17 +23,19 @@ export interface RecentPrescriptionsCardProps {
     | PatientDashboardSectionResult<PatientDashboardPrescription[]>
     | null;
   isLoading: boolean;
-  downloadingPrescriptionId: number | null;
-  downloadError: string | null;
-  onDownloadPdf: (prescriptionId: number) => void;
+  downloadingPrescriptionId?: number | null;
+  downloadError?: string | null;
+  onViewPrescription?: (prescription: PatientDashboardPrescription) => void;
+  onDownloadPdf?: (prescriptionId: number) => void;
   onRetry?: () => void;
 }
 
 export function RecentPrescriptionsCard({
   section,
   isLoading,
-  downloadingPrescriptionId,
-  downloadError,
+  downloadingPrescriptionId = null,
+  downloadError = null,
+  onViewPrescription,
   onDownloadPdf,
   onRetry,
 }: RecentPrescriptionsCardProps) {
@@ -154,11 +156,15 @@ export function RecentPrescriptionsCard({
                     disabled={
                       downloadingPrescriptionId !== null && !isDownloading
                     }
-                    onClick={() => onDownloadPdf(prescription.id)}
-                    leftIcon={<Download className="h-3.5 w-3.5" />}
-                    aria-label={`Download PDF for prescription ${prescription.diagnosis}`}
+                    onClick={() =>
+                      onViewPrescription
+                        ? onViewPrescription(prescription)
+                        : onDownloadPdf?.(prescription.id)
+                    }
+                    leftIcon={<Eye className="h-3.5 w-3.5" />}
+                    aria-label={`View prescription ${prescription.diagnosis}`}
                   >
-                    Download PDF
+                    View
                   </Button>
                 </li>
               );

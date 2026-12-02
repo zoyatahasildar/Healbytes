@@ -254,7 +254,7 @@ export function DoctorPatientsWorkspace() {
       render: (row) => {
         const badge = row.status ? STATUS_BADGE_MAP[row.status] : null;
         return (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex min-w-[190px] flex-wrap items-center gap-1.5">
             {badge ? (
               <Badge variant={badge.variant} dot>
                 {badge.label}

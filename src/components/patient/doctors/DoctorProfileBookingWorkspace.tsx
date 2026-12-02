@@ -33,6 +33,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { PATIENT_ROUTES, resolveSafePatientRedirect } from "@/constants";
+import { useToast } from "@/context";
 import { AuthContext } from "@/context/AuthContext";
 import { usePatientAuth } from "@/hooks";
 import {
@@ -1004,6 +1005,7 @@ export function DoctorProfileBookingWorkspace({
     refreshProfile,
     logout,
   } = usePatientAuth();
+  const { showToast } = useToast();
   const doctorAuth = React.useContext(AuthContext);
 
   const isPatientSession = Boolean(
@@ -1564,6 +1566,12 @@ export function DoctorProfileBookingWorkspace({
       setReasonForVisit("");
       setBookingValidationErrors(null);
       setBookingError(null);
+      showToast({
+        variant: "success",
+        title: "Appointment Booked",
+        message: `Your appointment request with Dr. ${doctor.fullName} has been submitted.`,
+        href: PATIENT_ROUTES.appointments,
+      });
 
       if (selectedDate) {
         void loadSlotsForDate(doctor.userId, selectedDate);
@@ -1580,6 +1588,11 @@ export function DoctorProfileBookingWorkspace({
 
       const outcome = classifyBookingSubmissionError(err);
       setBookingError(outcome);
+      showToast({
+        variant: "error",
+        title: outcome.title,
+        message: outcome.message,
+      });
 
       if (
         outcome.fieldErrors.consultationType ||

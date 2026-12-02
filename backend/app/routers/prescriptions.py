@@ -75,7 +75,11 @@ def _verify_patient_and_appointment(
 ) -> User:
     patient = (
         db.query(User)
-        .filter(User.id == patient_id, User.role == UserRole.PATIENT)
+        .filter(
+            User.id == patient_id,
+            User.role == UserRole.PATIENT,
+            User.is_active.is_(True),
+        )
         .first()
     )
     if not patient:
@@ -612,10 +616,11 @@ def get_prescription_by_id(
 
 @router.get(
     "/prescriptions/{prescription_id}/pdf",
-    summary="Download prescription as a PDF",
+    summary="Download or view prescription as a PDF",
 )
 def download_prescription_pdf(
     prescription_id: int,
+    inline: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
@@ -652,10 +657,11 @@ def download_prescription_pdf(
         duration=p.duration,
         additional_notes=p.additional_notes or p.clinical_notes,
     )
+    disposition = "inline" if inline else "attachment"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="healbytes-prescription-{p.id}.pdf"'
+            "Content-Disposition": f'{disposition}; filename="healbytes-prescription-{p.id}.pdf"'
         },
     )

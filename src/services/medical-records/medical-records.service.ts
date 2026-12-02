@@ -95,6 +95,10 @@ function resolveApiUrl(fileUrlOrPath: string): string {
   return `${base}${fileUrlOrPath.startsWith("/") ? "" : "/"}${fileUrlOrPath}`;
 }
 
+function appendInlineQuery(url: string): string {
+  return url.includes("?") ? `${url}&inline=true` : `${url}?inline=true`;
+}
+
 export const medicalRecordsService = {
   async uploadFile(
     file: File,
@@ -227,20 +231,40 @@ export const medicalRecordsService = {
     return { success: true, data: (raw ?? []).map(mapRecord) };
   },
 
-  async downloadFile(
+  async fetchFileBlob(
     fileUrlOrPath: string,
-    suggestedName: string,
-    token?: string | null
-  ): Promise<void> {
-    const activeToken = requireToken(token);
-    const res = await fetch(resolveApiUrl(fileUrlOrPath), {
-      method: "GET",
-      headers: { Authorization: `Bearer ${activeToken}` },
-    });
-    if (!res.ok) {
+    token?: string | null,
+    signal?: AbortSignal
+  ): Promise<{ blob: Blob; mimeType: string; filename?: string }> {
+    if (!fileUrlOrPath || fileUrlOrPath.includes("demo-placeholder")) {
       throw new ApiClientError(
         {
-          message: "Unable to download file from HealBytes server.",
+          message:
+            "This sample demo record does not have an attached file uploaded yet.",
+          code: "DEMO_PLACEHOLDER_FILE",
+          statusCode: 404,
+        },
+        404
+      );
+    }
+
+    const activeToken = requireToken(token);
+    const res = await fetch(appendInlineQuery(resolveApiUrl(fileUrlOrPath)), {
+      method: "GET",
+      headers: { Authorization: `Bearer ${activeToken}` },
+      credentials: "include",
+      signal,
+    });
+    if (!res.ok) {
+      let detail = "Unable to load document from HealBytes server.";
+      if (res.status === 403) {
+        detail = "You are not authorized to view this medical document.";
+      } else if (res.status === 404) {
+        detail = "Document file could not be found on the server.";
+      }
+      throw new ApiClientError(
+        {
+          message: detail,
           code: `HTTP_${res.status}`,
           statusCode: res.status,
         },
@@ -248,6 +272,25 @@ export const medicalRecordsService = {
       );
     }
     const blob = await res.blob();
+    const mimeType =
+      res.headers.get("content-type")?.split(";")[0]?.trim() ||
+      blob.type ||
+      "application/pdf";
+    const disp = res.headers.get("content-disposition") || "";
+    const match = /filename="?([^";]+)"?/i.exec(disp);
+    return {
+      blob,
+      mimeType,
+      filename: match?.[1],
+    };
+  },
+
+  async downloadFile(
+    fileUrlOrPath: string,
+    suggestedName: string,
+    token?: string | null
+  ): Promise<void> {
+    const { blob } = await this.fetchFileBlob(fileUrlOrPath, token);
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;

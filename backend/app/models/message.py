@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, utc_now
@@ -17,6 +17,7 @@ class Message(Base):
     __tablename__ = "messages"
     __table_args__ = (
         Index("ix_messages_conversation_created", "conversation_id", "created_at"),
+        UniqueConstraint("sender_id", "client_message_id", name="uq_messages_sender_client_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
@@ -37,6 +38,7 @@ class Message(Base):
         nullable=False,
     )
     attachment_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    client_message_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     read_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

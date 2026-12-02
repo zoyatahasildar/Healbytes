@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { formatDateTime } from "@/lib/formatters";
+import { usePortalNotifications } from "@/context";
 import {
   notificationsService,
   type PlatformNotification,
@@ -63,20 +64,28 @@ export function NotificationsWorkspace({
   token,
   portalLabel,
 }: NotificationsWorkspaceProps) {
-  const [items, setItems] = React.useState<PlatformNotification[]>([]);
+  const portalCtx = usePortalNotifications();
+  const [localItems, setLocalItems] = React.useState<PlatformNotification[]>([]);
   const [filter, setFilter] = React.useState<"all" | "unread">("all");
-  const [isLoading, setIsLoading] = React.useState(true);
+  const [localLoading, setLocalLoading] = React.useState(!portalCtx);
   const [error, setError] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<string | null>(null);
   const [busyId, setBusyId] = React.useState<number | null>(null);
   const [isMarkingAll, setIsMarkingAll] = React.useState(false);
 
+  const items = portalCtx ? portalCtx.notifications : localItems;
+  const isLoading = portalCtx ? portalCtx.isLoading && items.length === 0 : localLoading;
+
   const loadNotifications = React.useCallback(async () => {
-    setIsLoading(true);
     setError(null);
+    if (portalCtx) {
+      await portalCtx.refreshNotifications();
+      return;
+    }
+    setLocalLoading(true);
     try {
       const res = await notificationsService.listNotifications(token);
-      setItems(res.data);
+      setLocalItems(res.data);
     } catch (err) {
       setError(
         err instanceof Error
@@ -84,17 +93,18 @@ export function NotificationsWorkspace({
           : "Unable to load notifications right now."
       );
     } finally {
-      setIsLoading(false);
+      setLocalLoading(false);
     }
-  }, [token]);
+  }, [portalCtx, token]);
 
   React.useEffect(() => {
+    if (portalCtx) return;
     let active = true;
     async function hydrate() {
       try {
         const res = await notificationsService.listNotifications(token);
         if (!active) return;
-        setItems(res.data);
+        setLocalItems(res.data);
         setError(null);
       } catch (err) {
         if (!active) return;
@@ -104,14 +114,14 @@ export function NotificationsWorkspace({
             : "Unable to load notifications right now."
         );
       } finally {
-        if (active) setIsLoading(false);
+        if (active) setLocalLoading(false);
       }
     }
     void hydrate();
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [portalCtx, token]);
 
   const unreadCount = React.useMemo(
     () => items.filter((n) => !n.isRead).length,
@@ -127,8 +137,12 @@ export function NotificationsWorkspace({
     setBusyId(id);
     setError(null);
     try {
-      const res = await notificationsService.markAsRead(id, token);
-      setItems((prev) => prev.map((n) => (n.id === id ? res.data : n)));
+      if (portalCtx) {
+        await portalCtx.markAsRead(id);
+      } else {
+        const res = await notificationsService.markAsRead(id, token);
+        setLocalItems((prev) => prev.map((n) => (n.id === id ? res.data : n)));
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update notification."
@@ -142,9 +156,14 @@ export function NotificationsWorkspace({
     setIsMarkingAll(true);
     setError(null);
     try {
-      const res = await notificationsService.markAllAsRead(token);
-      setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
-      setFeedback(res.data.message);
+      if (portalCtx) {
+        const msg = await portalCtx.markAllAsRead();
+        setFeedback(msg || "All notifications marked as read.");
+      } else {
+        const res = await notificationsService.markAllAsRead(token);
+        setLocalItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+        setFeedback(res.data.message);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -160,8 +179,12 @@ export function NotificationsWorkspace({
     setBusyId(id);
     setError(null);
     try {
-      await notificationsService.deleteNotification(id, token);
-      setItems((prev) => prev.filter((n) => n.id !== id));
+      if (portalCtx) {
+        await portalCtx.deleteNotification(id);
+      } else {
+        await notificationsService.deleteNotification(id, token);
+        setLocalItems((prev) => prev.filter((n) => n.id !== id));
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to delete notification."

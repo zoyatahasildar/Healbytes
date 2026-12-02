@@ -42,10 +42,15 @@ export function Badge({
   children,
   ...props
 }: BadgeProps) {
+  const hasDisplayClass =
+    typeof className === "string" &&
+    /\b(hidden|inline-flex|flex|block|inline-block|grid)\b/.test(className);
+
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        !hasDisplayClass && "inline-flex",
+        "shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium",
         variantClasses[variant],
         className
       )}
@@ -53,7 +58,7 @@ export function Badge({
     >
       {dot && (
         <span
-          className={cn("h-1.5 w-1.5 rounded-full", dotClasses[variant])}
+          className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dotClasses[variant])}
           aria-hidden="true"
         />
       )}

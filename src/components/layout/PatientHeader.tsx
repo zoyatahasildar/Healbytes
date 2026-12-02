@@ -3,12 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, Menu, ShieldCheck } from "lucide-react";
+import { Bell, LogOut, Menu, ShieldCheck } from "lucide-react";
 import {
   PATIENT_DEFAULT_PAGE_META,
   PATIENT_PAGE_META,
   PATIENT_ROUTES,
 } from "@/constants";
+import { usePortalNotifications } from "@/context";
 import { usePatientAuth } from "@/hooks";
 import { Avatar, Badge } from "@/components/ui";
 
@@ -26,6 +27,8 @@ export function PatientHeader({
   const pathname = usePathname();
   const router = useRouter();
   const { profile, user, logout } = usePatientAuth();
+  const notifCtx = usePortalNotifications();
+  const unreadCount = notifCtx?.unreadCount ?? 0;
 
   const pageMeta = PATIENT_PAGE_META[pathname] ?? PATIENT_DEFAULT_PAGE_META;
   const displayName = profile?.fullName || user?.fullName || "Patient";
@@ -74,9 +77,16 @@ export function PatientHeader({
 
         <Link
           href="/patient/notifications"
-          className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-teal-200 hover:bg-teal-50/50 hover:text-teal-700 sm:inline-flex"
+          aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
+          className="relative inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-teal-200 hover:bg-teal-50/50 hover:text-teal-700"
         >
-          Alerts
+          <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">Alerts</span>
+          {unreadCount > 0 && (
+            <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-teal-600 px-1 text-[10px] font-bold text-white">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
         </Link>
 
         <Badge variant="teal" dot className="hidden xl:inline-flex">
@@ -85,7 +95,7 @@ export function PatientHeader({
         </Badge>
 
         {profile?.bloodGroup && (
-          <Badge variant="primary" className="hidden sm:inline-flex">
+          <Badge variant="primary" className="hidden xl:inline-flex">
             Blood Group: {profile.bloodGroup}
           </Badge>
         )}

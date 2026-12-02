@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogOut, X } from "lucide-react";
 import { DOCTOR_NAV_GROUPS, DOCTOR_ROUTES } from "@/constants";
+import { usePortalNotifications } from "@/context";
 import { useAuth } from "@/hooks";
 import { cn } from "@/lib/cn";
 import { Avatar, Badge } from "@/components/ui";
@@ -18,6 +19,8 @@ export function Sidebar({ isMobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { doctor, logout } = useAuth();
+  const notifCtx = usePortalNotifications();
+  const unreadCount = notifCtx?.unreadCount ?? 0;
 
   const isRouteActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
@@ -58,6 +61,10 @@ export function Sidebar({ isMobileOpen, onCloseMobile }: SidebarProps) {
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = isRouteActive(item.href);
+                const badgeValue =
+                  item.href === DOCTOR_ROUTES.notifications && unreadCount > 0
+                    ? unreadCount
+                    : item.badge;
 
                 return (
                   <li key={item.href}>
@@ -84,8 +91,8 @@ export function Sidebar({ isMobileOpen, onCloseMobile }: SidebarProps) {
                         </span>
                         <span>{item.label}</span>
                       </span>
-                      {item.badge !== undefined && (
-                        <Badge variant="teal">{item.badge}</Badge>
+                      {badgeValue !== undefined && (
+                        <Badge variant="teal">{badgeValue}</Badge>
                       )}
                     </Link>
                   </li>

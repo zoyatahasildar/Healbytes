@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { DOCTOR_ROUTES } from "@/constants";
+import { useToast } from "@/context";
 import { useAuth } from "@/hooks";
 import {
   canEditPrescription,
@@ -69,6 +70,7 @@ const SORT_OPTIONS: SelectOption<PrescriptionSortOrder>[] = [
 
 export function DoctorPrescriptionsWorkspace() {
   const { token } = useAuth();
+  const { showToast } = useToast();
   const authToken = token ?? undefined;
 
   const [prescriptions, setPrescriptions] = React.useState<
@@ -309,27 +311,40 @@ export function DoctorPrescriptionsWorkspace() {
     upsertPrescription(saved);
     setIsFormOpen(false);
     setEditingPrescription(null);
-    setFeedbackBanner(
+    const msg =
       action === "issued"
         ? `Prescription ${saved.prescriptionCode} has been issued for ${saved.patientName}.`
-        : `Draft ${saved.prescriptionCode} saved for ${saved.patientName}.`
-    );
+        : `Draft ${saved.prescriptionCode} saved for ${saved.patientName}.`;
+    setFeedbackBanner(msg);
+    showToast({
+      variant: "success",
+      title: action === "issued" ? "Prescription Issued" : "Draft Saved",
+      message: msg,
+    });
   };
 
   const handleIssuedFromDetails = (issued: DoctorPrescription) => {
     upsertPrescription(issued);
     setSelectedPrescription(issued);
-    setFeedbackBanner(
-      `Prescription ${issued.prescriptionCode} has been issued for ${issued.patientName}.`
-    );
+    const msg = `Prescription ${issued.prescriptionCode} has been issued for ${issued.patientName}.`;
+    setFeedbackBanner(msg);
+    showToast({
+      variant: "success",
+      title: "Prescription Issued",
+      message: msg,
+    });
   };
 
   const handleCancelledFromDetails = (cancelled: DoctorPrescription) => {
     upsertPrescription(cancelled);
     setSelectedPrescription(cancelled);
-    setFeedbackBanner(
-      `Prescription ${cancelled.prescriptionCode} has been cancelled.`
-    );
+    const msg = `Prescription ${cancelled.prescriptionCode} has been cancelled.`;
+    setFeedbackBanner(msg);
+    showToast({
+      variant: "warning",
+      title: "Prescription Cancelled",
+      message: msg,
+    });
   };
 
   const handleAmendedDraftCreated = (draft: DoctorPrescription) => {
@@ -337,9 +352,13 @@ export function DoctorPrescriptionsWorkspace() {
     setSelectedPrescription(null);
     setEditingPrescription(draft);
     setIsFormOpen(true);
-    setFeedbackBanner(
-      `Correction draft ${draft.prescriptionCode} created. Review and update details before issuing.`
-    );
+    const msg = `Correction draft ${draft.prescriptionCode} created. Review and update details before issuing.`;
+    setFeedbackBanner(msg);
+    showToast({
+      variant: "info",
+      title: "Correction Draft Created",
+      message: msg,
+    });
   };
 
   const handleResetFilters = () => {
@@ -550,21 +569,21 @@ export function DoctorPrescriptionsWorkspace() {
 
         {/* Directory Card */}
         <Card>
-          <CardHeader className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <CardTitle>Prescription Directory</CardTitle>
-                <CardDescription>
-                  Search by patient name, prescription code, or diagnosis and
-                  filter by status or date.
-                </CardDescription>
-              </div>
-              <span className="text-xs font-medium text-slate-500">
-                Showing {filteredPrescriptions.length} of {prescriptions.length}{" "}
-                records
-              </span>
+          <CardHeader>
+            <div>
+              <CardTitle>Prescription Directory</CardTitle>
+              <CardDescription>
+                Search by patient name, prescription code, or diagnosis and
+                filter by status or date.
+              </CardDescription>
             </div>
+            <span className="shrink-0 text-xs font-medium text-slate-500">
+              Showing {filteredPrescriptions.length} of {prescriptions.length}{" "}
+              records
+            </span>
+          </CardHeader>
 
+          <CardContent className="space-y-4">
             {/* Status Filter Pills */}
             <div
               className="flex flex-wrap items-center gap-2"
@@ -635,9 +654,6 @@ export function DoctorPrescriptionsWorkspace() {
                 )}
               </div>
             </div>
-          </CardHeader>
-
-          <CardContent>
             {isInitialLoading ? (
               <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
                 <Loader2 className="h-6 w-6 animate-spin text-sky-600" />

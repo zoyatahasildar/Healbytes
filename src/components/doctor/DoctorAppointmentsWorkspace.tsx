@@ -17,6 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { DOCTOR_ROUTES } from "@/constants";
+import { useToast } from "@/context";
 import { useAuth } from "@/hooks";
 import { cn } from "@/lib/cn";
 import {
@@ -73,6 +74,7 @@ const FILTER_TABS: { key: AppointmentFilterTab; label: string }[] = [
 
 export function DoctorAppointmentsWorkspace() {
   const { token } = useAuth();
+  const { showToast } = useToast();
 
   const [appointments, setAppointments] = React.useState<DoctorAppointment[]>(
     []
@@ -216,6 +218,7 @@ export function DoctorAppointmentsWorkspace() {
   };
 
   const handleApprove = async (appointment: DoctorAppointment) => {
+    if (busyAppointmentId) return;
     setActionError(null);
     setActionSuccess(null);
     setBusyAppointmentId(appointment.id);
@@ -236,18 +239,29 @@ export function DoctorAppointmentsWorkspace() {
       );
       replaceUpdatedAppointment(response.data.appointment);
       setActionSuccess(response.data.notificationNotice);
+      showToast({
+        variant: "success",
+        title: "Appointment Approved",
+        message: response.data.notificationNotice,
+      });
     } catch (error) {
-      setActionError(
+      const msg =
         error instanceof Error
           ? error.message
-          : "Could not approve this appointment."
-      );
+          : "Could not approve this appointment.";
+      setActionError(msg);
+      showToast({
+        variant: "error",
+        title: "Approval Failed",
+        message: msg,
+      });
     } finally {
       setBusyAppointmentId(null);
     }
   };
 
   const handleStartConsultation = async (appointment: DoctorAppointment) => {
+    if (busyAppointmentId) return;
     setActionError(null);
     setActionSuccess(null);
     setBusyAppointmentId(appointment.id);
@@ -259,6 +273,11 @@ export function DoctorAppointmentsWorkspace() {
       );
       replaceUpdatedAppointment(response.data.appointment);
       setActionSuccess(response.data.notificationNotice);
+      showToast({
+        variant: "info",
+        title: "Consultation Started",
+        message: response.data.notificationNotice,
+      });
       if (response.data.appointment.meetingUrl && typeof window !== "undefined") {
         window.open(
           response.data.appointment.meetingUrl,
@@ -267,17 +286,23 @@ export function DoctorAppointmentsWorkspace() {
         );
       }
     } catch (error) {
-      setActionError(
+      const msg =
         error instanceof Error
           ? error.message
-          : "Could not start the virtual consultation."
-      );
+          : "Could not start the virtual consultation.";
+      setActionError(msg);
+      showToast({
+        variant: "error",
+        title: "Start Consultation Failed",
+        message: msg,
+      });
     } finally {
       setBusyAppointmentId(null);
     }
   };
 
   const handleComplete = async (appointment: DoctorAppointment) => {
+    if (busyAppointmentId) return;
     setActionError(null);
     setActionSuccess(null);
     setBusyAppointmentId(appointment.id);
@@ -289,12 +314,22 @@ export function DoctorAppointmentsWorkspace() {
       );
       replaceUpdatedAppointment(response.data.appointment);
       setActionSuccess(response.data.notificationNotice);
+      showToast({
+        variant: "success",
+        title: "Appointment Completed",
+        message: response.data.notificationNotice,
+      });
     } catch (error) {
-      setActionError(
+      const msg =
         error instanceof Error
           ? error.message
-          : "Could not mark appointment as completed."
-      );
+          : "Could not mark appointment as completed.";
+      setActionError(msg);
+      showToast({
+        variant: "error",
+        title: "Completion Failed",
+        message: msg,
+      });
     } finally {
       setBusyAppointmentId(null);
     }
@@ -311,7 +346,7 @@ export function DoctorAppointmentsWorkspace() {
   };
 
   const handleConfirmReject = async (reason?: string) => {
-    if (!modalAction) return;
+    if (!modalAction || busyAppointmentId) return;
     setModalError(null);
     setBusyAppointmentId(modalAction.appointment.id);
 
@@ -323,6 +358,11 @@ export function DoctorAppointmentsWorkspace() {
       );
       replaceUpdatedAppointment(response.data.appointment);
       setActionSuccess(response.data.notificationNotice);
+      showToast({
+        variant: "warning",
+        title: "Appointment Declined",
+        message: response.data.notificationNotice,
+      });
       setModalAction(null);
     } catch (error) {
       setModalError(
@@ -340,7 +380,7 @@ export function DoctorAppointmentsWorkspace() {
     reason?: string,
     newSlotId?: string
   ) => {
-    if (!modalAction) return;
+    if (!modalAction || busyAppointmentId) return;
     setModalError(null);
     setBusyAppointmentId(modalAction.appointment.id);
 
@@ -353,6 +393,11 @@ export function DoctorAppointmentsWorkspace() {
       );
       replaceUpdatedAppointment(response.data.appointment);
       setActionSuccess(response.data.notificationNotice);
+      showToast({
+        variant: "info",
+        title: "Appointment Rescheduled",
+        message: response.data.notificationNotice,
+      });
       setModalAction(null);
     } catch (error) {
       setModalError(
@@ -366,7 +411,7 @@ export function DoctorAppointmentsWorkspace() {
   };
 
   const handleConfirmCancel = async (reason?: string) => {
-    if (!modalAction) return;
+    if (!modalAction || busyAppointmentId) return;
     setModalError(null);
     setBusyAppointmentId(modalAction.appointment.id);
 
@@ -378,6 +423,11 @@ export function DoctorAppointmentsWorkspace() {
       );
       replaceUpdatedAppointment(response.data.appointment);
       setActionSuccess(response.data.notificationNotice);
+      showToast({
+        variant: "warning",
+        title: "Appointment Cancelled",
+        message: response.data.notificationNotice,
+      });
       setModalAction(null);
     } catch (error) {
       setModalError(

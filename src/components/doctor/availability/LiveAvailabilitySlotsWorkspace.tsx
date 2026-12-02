@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { DOCTOR_ROUTES } from "@/constants";
+import { useToast } from "@/context";
 import { useAuth } from "@/hooks";
 import {
   getTodayDateInTimezone,
@@ -79,6 +80,7 @@ export function LiveAvailabilitySlotsWorkspace({
   embedded = false,
 }: LiveAvailabilitySlotsWorkspaceProps = {}) {
   const { token } = useAuth();
+  const { showToast } = useToast();
   const today = React.useMemo(() => getTodayDateInTimezone(), []);
 
   const [slots, setSlots] = React.useState<DoctorAvailabilitySlot[]>([]);
@@ -222,7 +224,9 @@ export function LiveAvailabilitySlotsWorkspace({
           },
           token ?? undefined
         );
-        setSuccessMessage(res.message || "Availability slot updated.");
+        const msg = res.message || "Availability slot updated.";
+        setSuccessMessage(msg);
+        showToast({ variant: "success", title: "Slot Updated", message: msg });
       } else if (doctorAvailabilityService.createSlot) {
         const res = await doctorAvailabilityService.createSlot(
           {
@@ -233,17 +237,20 @@ export function LiveAvailabilitySlotsWorkspace({
           },
           token ?? undefined
         );
-        setSuccessMessage(res.message || "Availability slot created.");
+        const msg = res.message || "Availability slot created.";
+        setSuccessMessage(msg);
+        showToast({ variant: "success", title: "Slot Created", message: msg });
       }
 
       resetForm();
       await fetchSlots(filterDate || undefined);
     } catch (error) {
-      setActionError(
+      const msg =
         error instanceof Error
           ? error.message
-          : "Unable to save availability slot."
-      );
+          : "Unable to save availability slot.";
+      setActionError(msg);
+      showToast({ variant: "error", title: "Availability Error", message: msg });
     } finally {
       setIsSubmitting(false);
     }

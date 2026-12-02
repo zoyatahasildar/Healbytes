@@ -244,27 +244,59 @@ function buildCreateOrUpdateBody(
   return body;
 }
 
-export async function downloadDoctorPrescriptionPdf(
+export async function fetchPrescriptionPdfBlob(
   prescriptionId: string,
-  token?: string
-): Promise<Blob> {
+  token?: string,
+  signal?: AbortSignal,
+  inline = true
+): Promise<{ blob: Blob; mimeType: string; filename: string }> {
   const activeToken = requireToken(token);
   const base = env.apiBaseUrl.replace(/\/+$/, "");
-  const res = await fetch(`${base}${PRESCRIPTIONS_ENDPOINTS.pdf(prescriptionId)}`, {
+  const path = PRESCRIPTIONS_ENDPOINTS.pdf(prescriptionId);
+  const res = await fetch(`${base}${path}${inline ? "?inline=true" : ""}`, {
     method: "GET",
     headers: { Authorization: `Bearer ${activeToken}` },
+    credentials: "include",
+    signal,
   });
   if (!res.ok) {
+    let message = "Unable to load prescription PDF.";
+    if (res.status === 403) {
+      message = "You are not authorized to access this prescription.";
+    } else if (res.status === 404) {
+      message = "Prescription document not found.";
+    }
     throw new ApiClientError(
       {
-        message: "Unable to download prescription PDF.",
+        message,
         code: `HTTP_${res.status}`,
         statusCode: res.status,
       },
       res.status
     );
   }
-  return res.blob();
+  const blob = await res.blob();
+  return {
+    blob,
+    mimeType:
+      res.headers.get("content-type")?.split(";")[0]?.trim() ||
+      blob.type ||
+      "application/pdf",
+    filename: `healbytes-prescription-${prescriptionId}.pdf`,
+  };
+}
+
+export async function downloadDoctorPrescriptionPdf(
+  prescriptionId: string,
+  token?: string
+): Promise<Blob> {
+  const { blob } = await fetchPrescriptionPdfBlob(
+    prescriptionId,
+    token,
+    undefined,
+    false
+  );
+  return blob;
 }
 
 export const apiDoctorPrescriptionsAdapter: DoctorPrescriptionsAdapter = {

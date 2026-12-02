@@ -39,5 +39,8 @@ class DoctorProfile(Base, TimestampMixin):
     is_online: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true", nullable=False
     )
+    is_test_account: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
 
     user = relationship("User", back_populates="doctor_profile")

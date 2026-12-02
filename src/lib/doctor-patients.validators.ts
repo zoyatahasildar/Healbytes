@@ -27,7 +27,7 @@ const CATEGORY_LABEL_MAP = new Map<MedicalRecordCategory, string>(
   MEDICAL_RECORD_CATEGORY_META.map((item) => [item.key, item.label])
 );
 
-const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{3,64}$/;
+const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export function isValidPatientId(patientId: string): boolean {
   return VALID_ID_REGEX.test(patientId.trim());

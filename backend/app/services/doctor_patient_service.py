@@ -115,6 +115,8 @@ def build_doctor_patient_record(
             consultation_type=a.consultation_type.value,
             status=a.status.value,
             reason_for_visit=a.reason_for_visit,
+            clinical_assessment=a.clinical_assessment,
+            consultation_notes=a.consultation_notes,
         )
         for a in sorted_appts
     ]

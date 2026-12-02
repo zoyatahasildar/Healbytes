@@ -286,6 +286,10 @@ export const messagesService = {
         appointment_id: payload.appointmentId,
         message_type: payload.messageType ?? "TEXT",
         attachment_url: payload.attachmentUrl,
+        client_message_id:
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `msg_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
       },
       { token: activeToken }
     );

@@ -76,7 +76,7 @@ def _build_doctor_response(
 @router.get(
     "",
     response_model=List[DoctorProfileResponse],
-    summary="List all active doctors",
+    summary="List all active public doctors",
 )
 def list_doctors(
     skip: int = Query(default=0, ge=0),
@@ -85,17 +85,26 @@ def list_doctors(
 ) -> List[DoctorProfileResponse]:
     doctors = (
         db.query(User)
+        .join(DoctorProfile, DoctorProfile.user_id == User.id)
         .options(joinedload(User.doctor_profile))
-        .filter(User.role == UserRole.DOCTOR, User.is_active.is_(True))
+        .filter(
+            User.role == UserRole.DOCTOR,
+            User.is_active.is_(True),
+            DoctorProfile.is_test_account.is_(False),
+        )
+        .order_by(User.id.asc())
         .offset(skip)
         .limit(limit)
         .all()
     )
-    return [
-        _build_doctor_response(db, doc, doc.doctor_profile)
-        for doc in doctors
-        if doc.doctor_profile is not None
-    ]
+    seen_ids = set()
+    results: List[DoctorProfileResponse] = []
+    for doc in doctors:
+        if doc.id in seen_ids or doc.doctor_profile is None:
+            continue
+        seen_ids.add(doc.id)
+        results.append(_build_doctor_response(db, doc, doc.doctor_profile))
+    return results
 
 
 @router.get(
@@ -116,7 +125,11 @@ def search_doctors(
         db.query(User)
         .join(DoctorProfile, DoctorProfile.user_id == User.id)
         .options(joinedload(User.doctor_profile))
-        .filter(User.role == UserRole.DOCTOR, User.is_active.is_(True))
+        .filter(
+            User.role == UserRole.DOCTOR,
+            User.is_active.is_(True),
+            DoctorProfile.is_test_account.is_(False),
+        )
     )
 
     if name:
@@ -141,9 +154,13 @@ def search_doctors(
         )
         query = query.filter(User.id.in_(slot_doctor_ids))
 
-    doctors = query.all()
+    doctors = query.order_by(User.id.asc()).all()
+    seen_ids = set()
     results: List[DoctorProfileResponse] = []
     for doc in doctors:
+        if doc.id in seen_ids:
+            continue
+        seen_ids.add(doc.id)
         profile = doc.doctor_profile
         if not profile:
             continue

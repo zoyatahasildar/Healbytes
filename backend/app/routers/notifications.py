@@ -1,21 +1,25 @@
 from typing import List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, get_user_from_token
 from app.core.exceptions import ForbiddenException, NotFoundException
 from app.database.session import get_db
 from app.models.notification import Notification
 from app.models.user import User
 from app.schemas.common import MessageResponse
 from app.schemas.notification import NotificationResponse
+from app.services.notification_service import (
+    notification_ws_manager,
+    queue_user_ws_event,
+)
 
-router = APIRouter(prefix="/notifications", tags=["Notifications"])
+router = APIRouter(tags=["Notifications"])
 
 
 @router.get(
-    "",
+    "/notifications",
     response_model=List[NotificationResponse],
     summary="List all notifications for the authenticated user",
 )
@@ -33,7 +37,7 @@ def list_notifications(
 
 
 @router.get(
-    "/unread",
+    "/notifications/unread",
     response_model=List[NotificationResponse],
     summary="List unread notifications for the authenticated user",
 )
@@ -54,7 +58,7 @@ def list_unread_notifications(
 
 
 @router.patch(
-    "/read-all",
+    "/notifications/read-all",
     response_model=MessageResponse,
     summary="Mark all notifications as read",
 )
@@ -70,6 +74,11 @@ def mark_all_notifications_read(
         )
         .update({"is_read": True}, synchronize_session=False)
     )
+    queue_user_ws_event(
+        db,
+        current_user.id,
+        {"event": "notifications.read_all"},
+    )
     db.commit()
     return MessageResponse(
         success=True,
@@ -78,7 +87,7 @@ def mark_all_notifications_read(
 
 
 @router.patch(
-    "/{notification_id}/read",
+    "/notifications/{notification_id}/read",
     response_model=NotificationResponse,
     summary="Mark a specific notification as read",
 )
@@ -96,13 +105,20 @@ def mark_notification_read(
         raise ForbiddenException("You cannot access another user's notification.")
 
     notif.is_read = True
+    db.flush()
+    serialized = NotificationResponse.model_validate(notif).model_dump(mode="json")
+    queue_user_ws_event(
+        db,
+        current_user.id,
+        {"event": "notification.updated", "notification": serialized},
+    )
     db.commit()
     db.refresh(notif)
     return NotificationResponse.model_validate(notif)
 
 
 @router.delete(
-    "/{notification_id}",
+    "/notifications/{notification_id}",
     response_model=MessageResponse,
     summary="Delete a notification",
 )
@@ -120,5 +136,49 @@ def delete_notification(
         raise ForbiddenException("You cannot delete another user's notification.")
 
     db.delete(notif)
+    queue_user_ws_event(
+        db,
+        current_user.id,
+        {"event": "notification.deleted", "notification_id": notification_id},
+    )
     db.commit()
     return MessageResponse(success=True, message="Notification deleted.")
+
+
+@router.websocket("/ws/notifications")
+async def websocket_notifications(
+    websocket: WebSocket,
+    token: str = Query(...),
+    db: Session = Depends(get_db),
+) -> None:
+    try:
+        user = get_user_from_token(token, db)
+        unread_count = (
+            db.query(Notification)
+            .filter(
+                Notification.user_id == user.id,
+                Notification.is_read.is_(False),
+            )
+            .count()
+        )
+    except Exception:
+        await websocket.close(code=1008)
+        return
+
+    await notification_ws_manager.connect(user.id, websocket)
+    try:
+        await websocket.send_json(
+            {
+                "event": "notifications.connected",
+                "user_id": user.id,
+                "unread_count": unread_count,
+            }
+        )
+        while True:
+            data = await websocket.receive_json()
+            if isinstance(data, dict) and data.get("type") == "ping":
+                await websocket.send_json({"event": "pong"})
+    except WebSocketDisconnect:
+        notification_ws_manager.disconnect(user.id, websocket)
+    except Exception:
+        notification_ws_manager.disconnect(user.id, websocket)

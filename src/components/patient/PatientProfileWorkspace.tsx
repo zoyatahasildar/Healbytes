@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, LogIn, RefreshCw, ShieldAlert } from "lucide-react";
 import { PATIENT_ROUTES } from "@/constants";
+import { useToast } from "@/context";
 import { usePatientAuth } from "@/hooks";
 import {
   isPatientProfileFormDirty,
@@ -92,6 +93,7 @@ function PatientProfileWorkspaceContent() {
     syncPatientProfile,
     logout,
   } = usePatientAuth();
+  const { showToast } = useToast();
 
   const currentUserId = user?.id;
   const currentUserRole = user?.role;
@@ -519,9 +521,14 @@ function PatientProfileWorkspaceContent() {
       setFieldErrors({});
       setFormError(null);
       syncPatientProfile(response.data);
-      setSuccessMessage(
-        response.message || "Your patient profile has been updated."
-      );
+      const savedMsg =
+        response.message || "Your patient profile has been updated.";
+      setSuccessMessage(savedMsg);
+      showToast({
+        variant: "success",
+        title: "Profile Saved",
+        message: savedMsg,
+      });
     } catch (error) {
       if (
         !isMountedRef.current ||

@@ -4,14 +4,24 @@ import * as React from "react";
 import {
   CheckCircle2,
   CreditCard,
+  Info,
   Loader2,
+  QrCode,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+import { usePortalNotifications, useToast } from "@/context";
 import { usePatientAuth } from "@/hooks";
-import { formatDateOnly, formatDateTime, formatTimeOnly } from "@/lib/formatters";
+import {
+  formatDateOnly,
+  formatDateTime,
+  formatTimeOnly,
+} from "@/lib/formatters";
 import { patientAppointmentsService } from "@/services";
-import { paymentsService } from "@/services/payments/payments.service";
+import {
+  paymentsService,
+  type PaymentOrderResult,
+} from "@/services/payments/payments.service";
 import type { PatientAppointment, PatientPayment } from "@/types";
 import { PageHeader } from "@/components/layout";
 import {
@@ -23,10 +33,46 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Modal,
 } from "@/components/ui";
 
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+    };
+  }
+}
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), {
+        once: true,
+      });
+      existing.addEventListener("error", () => resolve(false), { once: true });
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export function PatientPaymentsWorkspace() {
-  const { accessToken: token } = usePatientAuth();
+  const { accessToken: token, user, profile } = usePatientAuth();
+  const { showToast } = useToast();
+  const notifCtx = usePortalNotifications();
 
   const [payments, setPayments] = React.useState<PatientPayment[]>([]);
   const [appointments, setAppointments] = React.useState<PatientAppointment[]>(
@@ -36,6 +82,13 @@ export function PatientPaymentsWorkspace() {
   const [payingApptId, setPayingApptId] = React.useState<number | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<string | null>(null);
+
+  const [activeOrder, setActiveOrder] = React.useState<{
+    order: PaymentOrderResult;
+    appointment: PatientAppointment;
+  } | null>(null);
+  const [isProcessingCheckout, setIsProcessingCheckout] = React.useState(false);
+  const [isPollingQr, setIsPollingQr] = React.useState(false);
 
   const loadData = React.useCallback(async () => {
     if (!token) return;
@@ -111,6 +164,68 @@ export function PatientPaymentsWorkspace() {
     );
   }, [appointments, paidAppointmentIds]);
 
+  const handlePaymentSettled = React.useCallback(
+    (settled: PatientPayment, isSimulated: boolean) => {
+      setPayments((prev) => {
+        const exists = prev.some((p) => p.id === settled.id);
+        return exists
+          ? prev.map((p) => (p.id === settled.id ? settled : p))
+          : [settled, ...prev];
+      });
+      setActiveOrder(null);
+      const msg = isSimulated
+        ? `Development test payment of ${settled.currency} ${settled.amount} recorded for Appointment #${settled.appointmentId}.`
+        : `Verified Razorpay test payment of ${settled.currency} ${settled.amount} completed for Appointment #${settled.appointmentId}.`;
+      setFeedback(msg);
+      showToast({
+        variant: "success",
+        title: "Payment Completed",
+        message: msg,
+      });
+      void notifCtx?.refreshNotifications();
+    },
+    [notifCtx, showToast]
+  );
+
+  // Poll Razorpay QR payment status automatically when a genuine QR code is active
+  React.useEffect(() => {
+    if (
+      !activeOrder ||
+      !token ||
+      activeOrder.order.mode !== "razorpay_test" ||
+      !activeOrder.order.qrAvailable
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const paymentId = activeOrder.order.paymentId;
+
+    const interval = window.setInterval(() => {
+      setIsPollingQr(true);
+      paymentsService
+        .getPaymentStatus(paymentId, token)
+        .then((res) => {
+          if (cancelled) return;
+          if (res.data.status === "SUCCESS") {
+            handlePaymentSettled(res.data, false);
+          } else if (res.data.status === "FAILED") {
+            setError("Razorpay test payment failed or expired.");
+            setActiveOrder(null);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) setIsPollingQr(false);
+        });
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [activeOrder, handlePaymentSettled, token]);
+
   const handlePayNow = async (appt: PatientAppointment) => {
     if (!token) return;
     setError(null);
@@ -118,32 +233,153 @@ export function PatientPaymentsWorkspace() {
     setPayingApptId(appt.id);
     try {
       const orderRes = await paymentsService.createOrder(appt.id, "INR", token);
-      if (orderRes.data.mode === "development_simulated") {
-        const completed = await paymentsService.simulateCompleteOrder(
-          {
-            appointmentId: appt.id,
-            orderId: orderRes.data.orderId,
-            paymentMethod: "upi_test",
-          },
-          token
+      setActiveOrder({
+        order: orderRes.data,
+        appointment: appt,
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Unable to initiate consultation payment right now.";
+      setError(msg);
+      showToast({
+        variant: "error",
+        title: "Payment Initialization Failed",
+        message: msg,
+      });
+    } finally {
+      setPayingApptId(null);
+    }
+  };
+
+  const handleLaunchRazorpayCheckout = async () => {
+    if (!activeOrder || !token) return;
+    const { order, appointment } = activeOrder;
+    setIsProcessingCheckout(true);
+    setError(null);
+
+    try {
+      const loaded = await loadRazorpayCheckoutScript();
+      if (!loaded || !window.Razorpay) {
+        throw new Error(
+          "Unable to load Razorpay Test Checkout script. Check network access."
         );
-        setPayments((prev) => [completed.data, ...prev]);
-        setFeedback(
-          `Consultation payment of ${completed.data.currency} ${completed.data.amount} completed for Appointment #${appt.id}.`
-        );
+      }
+
+      const rzp = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amountPaise,
+        currency: order.currency,
+        name: "HealBytes Healthcare (TEST MODE)",
+        description: `Consultation Fee — Appointment #${appointment.id}`,
+        order_id: order.orderId,
+        prefill: {
+          name: profile?.fullName || user?.fullName || "",
+          email: profile?.email || user?.email || "",
+          contact: profile?.phoneNumber || user?.phoneNumber || "",
+        },
+        theme: { color: "#0284c7" },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            const verified = await paymentsService.verifyPayment(
+              {
+                appointmentId: appointment.id,
+                orderId: response.razorpay_order_id,
+                paymentId: response.razorpay_payment_id,
+                signature: response.razorpay_signature,
+                paymentMethod: "razorpay_test",
+              },
+              token
+            );
+            handlePaymentSettled(verified.data, false);
+          } catch (verifyErr) {
+            const msg =
+              verifyErr instanceof Error
+                ? verifyErr.message
+                : "Server signature verification failed.";
+            setError(msg);
+            showToast({
+              variant: "error",
+              title: "Verification Failed",
+              message: msg,
+            });
+          } finally {
+            setIsProcessingCheckout(false);
+          }
+        },
+        modal: {
+          ondismiss: () => setIsProcessingCheckout(false),
+        },
+      });
+      rzp.open();
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Unable to open Razorpay Test Checkout.";
+      setError(msg);
+      setIsProcessingCheckout(false);
+    }
+  };
+
+  const handleCompleteSimulated = async () => {
+    if (!activeOrder || !token) return;
+    setIsProcessingCheckout(true);
+    setError(null);
+    try {
+      const completed = await paymentsService.simulateCompleteOrder(
+        {
+          appointmentId: activeOrder.appointment.id,
+          orderId: activeOrder.order.orderId,
+          paymentMethod: "upi_test_sim",
+        },
+        token
+      );
+      handlePaymentSettled(completed.data, true);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Unable to complete development test payment.";
+      setError(msg);
+      showToast({
+        variant: "error",
+        title: "Payment Failed",
+        message: msg,
+      });
+    } finally {
+      setIsProcessingCheckout(false);
+    }
+  };
+
+  const handleCheckQrStatusNow = async () => {
+    if (!activeOrder || !token) return;
+    setIsPollingQr(true);
+    try {
+      const res = await paymentsService.getPaymentStatus(
+        activeOrder.order.paymentId,
+        token
+      );
+      if (res.data.status === "SUCCESS") {
+        handlePaymentSettled(res.data, false);
       } else {
-        setFeedback(
-          `Razorpay order ${orderRes.data.orderId} created (${orderRes.data.currency} ${orderRes.data.amount}). Complete verification via Razorpay checkout.`
-        );
+        showToast({
+          variant: "info",
+          title: "Awaiting Payment",
+          message: "QR payment has not been captured yet.",
+        });
       }
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to process consultation payment right now."
+        err instanceof Error ? err.message : "Unable to check payment status."
       );
     } finally {
-      setPayingApptId(null);
+      setIsPollingQr(false);
     }
   };
 
@@ -165,6 +401,11 @@ export function PatientPaymentsWorkspace() {
           </Button>
         }
       />
+
+      <Alert variant="info" title="TEST MODE — No real money will be deducted.">
+        Consultation payments run in gateway TEST MODE only. Real bank accounts
+        and cards are never charged.
+      </Alert>
 
       {error && (
         <Alert variant="error" title="Payment error">
@@ -231,7 +472,7 @@ export function PatientPaymentsWorkspace() {
                     size="sm"
                     isLoading={payingApptId === appt.id}
                     onClick={() => void handlePayNow(appt)}
-                    leftIcon={<CreditCard className="h-4 w-4" />}
+                    leftIcon={<QrCode className="h-4 w-4" />}
                   >
                     Pay Consultation Fee
                   </Button>
@@ -309,6 +550,161 @@ export function PatientPaymentsWorkspace() {
           )}
         </CardContent>
       </Card>
+
+      {activeOrder && (
+        <Modal
+          isOpen={Boolean(activeOrder)}
+          onClose={() => {
+            if (!isProcessingCheckout) setActiveOrder(null);
+          }}
+          title="Consultation Payment (TEST MODE)"
+          description={`Appointment #${activeOrder.appointment.id} • Order ${activeOrder.order.orderId}`}
+          size="md"
+          footer={
+            <div className="flex w-full items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500">
+                TEST MODE — No real money will be deducted.
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isProcessingCheckout}
+                onClick={() => setActiveOrder(null)}
+              >
+                Close
+              </Button>
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div>
+                <p className="text-xs font-semibold text-slate-500 uppercase">
+                  Amount Due
+                </p>
+                <p className="mt-0.5 text-xl font-bold text-slate-900">
+                  {activeOrder.order.currency}{" "}
+                  {activeOrder.order.amount.toLocaleString()}
+                </p>
+              </div>
+              <Badge
+                variant={
+                  activeOrder.order.mode === "razorpay_test" ? "teal" : "warning"
+                }
+              >
+                {activeOrder.order.mode === "razorpay_test"
+                  ? "Razorpay Test Mode"
+                  : "Development Simulation"}
+              </Badge>
+            </div>
+
+            <Alert
+              variant="info"
+              title="TEST MODE — No real money will be deducted."
+            >
+              This transaction is strictly for prototype verification.
+            </Alert>
+
+            {activeOrder.order.mode === "razorpay_test" ? (
+              activeOrder.order.qrAvailable && activeOrder.order.qrImageUrl ? (
+                <div className="space-y-4 rounded-xl border border-teal-200 bg-white p-4 text-center">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Scan Razorpay Test UPI QR Code
+                  </p>
+                  <div className="mx-auto flex w-fit items-center justify-center rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={activeOrder.order.qrImageUrl}
+                      alt="Razorpay Test UPI QR Code"
+                      className="h-56 w-56 object-contain"
+                    />
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    QR ID:{" "}
+                    <span className="font-mono">
+                      {activeOrder.order.qrCodeId}
+                    </span>
+                    {isPollingQr ? " • Checking payment status..." : ""}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      isLoading={isPollingQr}
+                      onClick={() => void handleCheckQrStatusNow()}
+                      leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                    >
+                      Verify QR Payment Status
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      isLoading={isProcessingCheckout}
+                      onClick={() => void handleLaunchRazorpayCheckout()}
+                      leftIcon={<CreditCard className="h-3.5 w-3.5" />}
+                    >
+                      Open Razorpay Test Checkout
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                  <Alert
+                    variant="warning"
+                    title="Razorpay QR API unavailable on test account"
+                  >
+                    {activeOrder.order.qrUnavailableReason ||
+                      "Direct QR code generation is unavailable on this Razorpay test account. Use official Razorpay Test Checkout (supports Test UPI / QR / Card) below."}
+                  </Alert>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    className="w-full"
+                    isLoading={isProcessingCheckout}
+                    onClick={() => void handleLaunchRazorpayCheckout()}
+                    leftIcon={<CreditCard className="h-4 w-4" />}
+                  >
+                    Proceed with Official Razorpay Test Checkout
+                  </Button>
+                </div>
+              )
+            ) : (
+              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+                <div className="flex items-start gap-2.5 text-xs text-amber-900">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <div className="space-y-1">
+                    <p className="font-semibold">
+                      Razorpay Test Credentials Not Configured
+                    </p>
+                    <p>
+                      {activeOrder.order.qrUnavailableReason ||
+                        "Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in backend/.env to enable live Razorpay Test QR & Checkout."}
+                    </p>
+                    <p className="text-amber-800">
+                      Development simulation records a test transaction locally
+                      in PostgreSQL and is never represented as a live Razorpay
+                      verified payment.
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="w-full"
+                  isLoading={isProcessingCheckout}
+                  onClick={() => void handleCompleteSimulated()}
+                  leftIcon={<CheckCircle2 className="h-4 w-4" />}
+                >
+                  Complete Development Test Payment (Simulated)
+                </Button>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

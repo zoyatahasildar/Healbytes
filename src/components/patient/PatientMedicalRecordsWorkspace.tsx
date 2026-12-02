@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import {
-  Download,
+  Eye,
   FileText,
   FolderHeart,
   Loader2,
@@ -10,6 +10,7 @@ import {
   RefreshCw,
   UploadCloud,
 } from "lucide-react";
+import { useToast } from "@/context";
 import { usePatientAuth } from "@/hooks";
 import { env } from "@/lib/env";
 import { formatDateTime } from "@/lib/formatters";
@@ -17,6 +18,7 @@ import {
   medicalRecordsService,
   type PlatformMedicalRecord,
 } from "@/services/medical-records/medical-records.service";
+import { DocumentViewerModal } from "@/components/shared/DocumentViewerModal";
 import { PageHeader } from "@/components/layout";
 import {
   Alert,
@@ -42,6 +44,7 @@ const CATEGORY_OPTIONS = [
 
 export function PatientMedicalRecordsWorkspace() {
   const { accessToken: token } = usePatientAuth();
+  const { showToast } = useToast();
 
   const [records, setRecords] = React.useState<PlatformMedicalRecord[]>([]);
   const [search, setSearch] = React.useState("");
@@ -49,7 +52,8 @@ export function PatientMedicalRecordsWorkspace() {
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<string | null>(null);
-  const [downloadingId, setDownloadingId] = React.useState<number | null>(null);
+  const [viewingRecord, setViewingRecord] =
+    React.useState<PlatformMedicalRecord | null>(null);
 
   const [showUploadForm, setShowUploadForm] = React.useState(false);
   const [title, setTitle] = React.useState("");
@@ -143,33 +147,30 @@ export function PatientMedicalRecordsWorkspace() {
       setSelectedFile(null);
       setShowUploadForm(false);
       setFeedback("Medical record uploaded and secured in your vault.");
+      showToast({
+        variant: "success",
+        title: "Medical Record Uploaded",
+        message: `${created.data.title} has been saved and shared with your care team.`,
+      });
     } catch (err) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Unable to upload medical record."
-      );
+          : "Unable to upload medical record.";
+      setError(msg);
+      showToast({
+        variant: "error",
+        title: "Upload Failed",
+        message: msg,
+      });
     } finally {
       setIsUploading(false);
     }
   };
 
-  const handleDownload = async (rec: PlatformMedicalRecord) => {
+  const handleOpenViewer = (rec: PlatformMedicalRecord) => {
     setError(null);
-    setDownloadingId(rec.id);
-    try {
-      await medicalRecordsService.downloadFile(
-        rec.fileUrl,
-        `${rec.title.replace(/\s+/g, "_")}.pdf`,
-        token
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to download record file."
-      );
-    } finally {
-      setDownloadingId(null);
-    }
+    setViewingRecord(rec);
   };
 
   const visible = React.useMemo(() => {
@@ -377,13 +378,12 @@ export function PatientMedicalRecordsWorkspace() {
                   {!env.useMockAuth && (
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="primary"
                       size="sm"
-                      isLoading={downloadingId === rec.id}
-                      onClick={() => void handleDownload(rec)}
-                      leftIcon={<Download className="h-3.5 w-3.5" />}
+                      onClick={() => handleOpenViewer(rec)}
+                      leftIcon={<Eye className="h-3.5 w-3.5" />}
                     >
-                      Download
+                      View Document
                     </Button>
                   )}
                 </div>
@@ -392,6 +392,23 @@ export function PatientMedicalRecordsWorkspace() {
           )}
         </CardContent>
       </Card>
+
+      {viewingRecord && (
+        <DocumentViewerModal
+          isOpen={Boolean(viewingRecord)}
+          onClose={() => setViewingRecord(null)}
+          title={viewingRecord.title}
+          subtitle={`${viewingRecord.category.replace(/_/g, " ")} • Uploaded ${formatDateTime(viewingRecord.createdAt)}`}
+          mimeTypeHint={viewingRecord.fileType}
+          loadDocument={(signal) =>
+            medicalRecordsService.fetchFileBlob(
+              viewingRecord.fileUrl,
+              token,
+              signal
+            )
+          }
+        />
+      )}
     </div>
   );
 }

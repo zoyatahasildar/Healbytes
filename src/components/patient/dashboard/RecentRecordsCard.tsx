@@ -1,4 +1,4 @@
-import { FolderHeart, Lock, RefreshCw } from "lucide-react";
+import { Eye, FolderHeart, Lock, RefreshCw } from "lucide-react";
 import {
   formatDateOnlyConsistent,
   formatFileSize,
@@ -22,6 +22,7 @@ import {
 export interface RecentRecordsCardProps {
   section: PatientDashboardSectionResult<PatientDashboardMedicalRecord[]> | null;
   isLoading: boolean;
+  onViewRecord?: (record: PatientDashboardMedicalRecord) => void;
   onRetry?: () => void;
 }
 
@@ -43,6 +44,7 @@ function formatFileTypeLabel(mimeOrType: string): string {
 export function RecentRecordsCard({
   section,
   isLoading,
+  onViewRecord,
   onRetry,
 }: RecentRecordsCardProps) {
   const recentRecords =
@@ -134,6 +136,18 @@ export function RecentRecordsCard({
                     <span>{formatFileSize(record.fileSize)}</span>
                   </div>
                 </div>
+                {onViewRecord && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onViewRecord(record)}
+                    leftIcon={<Eye className="h-3.5 w-3.5" />}
+                    aria-label={`View medical record ${record.title}`}
+                  >
+                    View
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

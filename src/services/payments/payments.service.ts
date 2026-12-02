@@ -11,6 +11,10 @@ export interface PaymentOrderResult {
   currency: string;
   keyId: string;
   mode: string;
+  qrAvailable: boolean;
+  qrCodeId: string | null;
+  qrImageUrl: string | null;
+  qrUnavailableReason: string | null;
 }
 
 export interface DoctorEarningsOverview {
@@ -35,6 +39,10 @@ interface BackendPaymentOrderDto {
   currency: string;
   key_id: string;
   mode: string;
+  qr_available?: boolean;
+  qr_code_id?: string | null;
+  qr_image_url?: string | null;
+  qr_unavailable_reason?: string | null;
 }
 
 interface BackendPaymentDto {
@@ -154,6 +162,10 @@ export const paymentsService = {
           currency,
           keyId: "rzp_test_mock",
           mode: "development_simulated",
+          qrAvailable: false,
+          qrCodeId: null,
+          qrImageUrl: null,
+          qrUnavailableReason: "Mock mode active.",
         },
       };
     }
@@ -174,8 +186,34 @@ export const paymentsService = {
         currency: raw.currency,
         keyId: raw.key_id,
         mode: raw.mode,
+        qrAvailable: Boolean(raw.qr_available),
+        qrCodeId: raw.qr_code_id ?? null,
+        qrImageUrl: raw.qr_image_url ?? null,
+        qrUnavailableReason: raw.qr_unavailable_reason ?? null,
       },
     };
+  },
+
+  async getPaymentStatus(
+    paymentId: number,
+    token?: string | null
+  ): Promise<ApiResponse<PatientPayment>> {
+    if (env.useMockAuth) {
+      const found = readMockPayments().find((p) => p.id === paymentId);
+      if (!found) {
+        throw new ApiClientError(
+          { message: "Payment not found.", statusCode: 404 },
+          404
+        );
+      }
+      return { success: true, data: found };
+    }
+    const activeToken = requireToken(token);
+    const raw = await apiClient.get<BackendPaymentDto>(
+      `/payments/${encodeURIComponent(String(paymentId))}`,
+      { token: activeToken }
+    );
+    return { success: true, data: mapPayment(raw) };
   },
 
   async simulateCompleteOrder(

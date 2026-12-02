@@ -174,7 +174,7 @@ describe("Patient Dashboard UI cards (SSR render verification)", () => {
     assert.match(rxHtml, /Seasonal allergic rhinitis/);
     assert.match(rxHtml, /Dr\. Priya Nair/);
     assert.match(rxHtml, /2 medicines/);
-    assert.match(rxHtml, /Download PDF/);
+    assert.match(rxHtml, /View/);
 
     const notifHtml = renderToStaticMarkup(
       <NotificationsCard

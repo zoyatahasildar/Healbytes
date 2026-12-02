@@ -205,6 +205,7 @@ export function sanitizeDoctorDirectoryItems(
   }
 
   const sanitized: PatientDoctorDirectoryItem[] = [];
+  const seenUserIds = new Set<number>();
   for (const item of raw) {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
       continue;
@@ -213,11 +214,13 @@ export function sanitizeDoctorDirectoryItems(
     const candidate = item as Partial<PatientDoctorSummary>;
     if (
       !isPositiveIntegerId(candidate.userId) ||
+      seenUserIds.has(candidate.userId) ||
       typeof candidate.fullName !== "string" ||
       candidate.fullName.trim().length === 0
     ) {
       continue;
     }
+    seenUserIds.add(candidate.userId);
 
     const safeSummary: PatientDoctorSummary = {
       id: isPositiveIntegerId(candidate.id) ? candidate.id : candidate.userId,

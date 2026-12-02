@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogOut, X } from "lucide-react";
 import { PATIENT_NAV_GROUPS, PATIENT_ROUTES } from "@/constants";
+import { usePortalNotifications } from "@/context";
 import { usePatientAuth } from "@/hooks";
 import { cn } from "@/lib/cn";
 import { Avatar, Badge } from "@/components/ui";
@@ -24,6 +25,8 @@ export function PatientSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const { profile, user, logout } = usePatientAuth();
+  const notifCtx = usePortalNotifications();
+  const unreadCount = notifCtx?.unreadCount ?? 0;
 
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
   const wasOpenRef = React.useRef(false);
@@ -135,6 +138,11 @@ export function PatientSidebar({
                   );
                 }
 
+                const badgeValue =
+                  item.href === PATIENT_ROUTES.notifications && unreadCount > 0
+                    ? unreadCount
+                    : item.badge;
+
                 return (
                   <li key={item.href}>
                     <Link
@@ -161,8 +169,8 @@ export function PatientSidebar({
                         </span>
                         <span className="truncate">{item.label}</span>
                       </span>
-                      {item.badge !== undefined && (
-                        <Badge variant="teal">{item.badge}</Badge>
+                      {badgeValue !== undefined && (
+                        <Badge variant="teal">{badgeValue}</Badge>
                       )}
                     </Link>
                   </li>

@@ -21,6 +21,10 @@ class CreatePaymentOrderResponse(BaseModel):
     currency: str
     key_id: str
     mode: str  # "razorpay_test" or "development_simulated"
+    qr_available: bool = False
+    qr_code_id: Optional[str] = None
+    qr_image_url: Optional[str] = None
+    qr_unavailable_reason: Optional[str] = None
 
 
 class VerifyPaymentRequest(BaseModel):
@@ -49,6 +53,8 @@ class PaymentResponse(BaseModel):
     gateway: str
     gateway_order_id: Optional[str] = None
     gateway_payment_id: Optional[str] = None
+    gateway_qr_id: Optional[str] = None
+    gateway_qr_url: Optional[str] = None
     status: PaymentStatus
     payment_method: Optional[str] = None
     paid_at: Optional[datetime] = None

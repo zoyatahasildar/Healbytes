@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { PATIENT_ROUTES } from "@/constants";
+import { useToast } from "@/context";
 import { usePatientAuth } from "@/hooks";
 import { cn } from "@/lib/cn";
 import {
@@ -234,6 +235,7 @@ function PatientAppointmentsWorkspaceContent({
     refreshProfile,
     logout,
   } = usePatientAuth();
+  const { showToast } = useToast();
 
   const currentUserId = user?.id;
   const currentUserRole = user?.role;
@@ -748,9 +750,14 @@ function PatientAppointmentsWorkspaceContent({
           setDetailAppointment((prev) =>
             prev && prev.id === appointmentId ? response.data : prev
           );
-          setActionSuccessMessage(
-            response.message || "Appointment cancelled successfully."
-          );
+          const cancelMsg =
+            response.message || "Appointment cancelled successfully.";
+          setActionSuccessMessage(cancelMsg);
+          showToast({
+            variant: "warning",
+            title: "Appointment Cancelled",
+            message: cancelMsg,
+          });
           void loadAppointments({ isPostMutationRefresh: true });
         }
 
@@ -768,6 +775,7 @@ function PatientAppointmentsWorkspaceContent({
       handleSessionInvalidated,
       loadAppointments,
       refreshAccessToken,
+      showToast,
     ]
   );
 
@@ -809,10 +817,15 @@ function PatientAppointmentsWorkspaceContent({
           setDetailAppointment((prev) =>
             prev && prev.id === appointmentId ? response.data : prev
           );
-          setActionSuccessMessage(
+          const reschedMsg =
             response.message ||
-              "Reschedule request submitted for doctor review."
-          );
+            "Reschedule request submitted for doctor review.";
+          setActionSuccessMessage(reschedMsg);
+          showToast({
+            variant: "info",
+            title: "Reschedule Requested",
+            message: reschedMsg,
+          });
           void loadAppointments({ isPostMutationRefresh: true });
         }
 
@@ -830,6 +843,7 @@ function PatientAppointmentsWorkspaceContent({
       handleSessionInvalidated,
       loadAppointments,
       refreshAccessToken,
+      showToast,
     ]
   );
 

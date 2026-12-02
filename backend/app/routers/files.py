@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -64,10 +64,11 @@ async def upload_file(
 
 @router.get(
     "/{file_id}",
-    summary="Download an uploaded file (authorized users only)",
+    summary="Download or view an uploaded file (authorized users only)",
 )
 def download_file(
     file_id: int,
+    inline: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> FileResponse:
@@ -141,6 +142,7 @@ def download_file(
         path=path,
         media_type=stored.file_type,
         filename=stored.original_filename,
+        content_disposition_type="inline" if inline else "attachment",
     )
 
 
