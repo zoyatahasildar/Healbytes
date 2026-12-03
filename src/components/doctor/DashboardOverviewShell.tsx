@@ -614,21 +614,33 @@ export function DashboardOverviewShell() {
         ? "danger"
         : "neutral";
 
+  const formattedDoctorName = activeProfile?.fullName
+    ? /^dr\.?\s/i.test(activeProfile.fullName.trim())
+      ? activeProfile.fullName.trim()
+      : `Dr. ${activeProfile.fullName.trim()}`
+    : null;
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={
-          activeProfile?.fullName
-            ? `Welcome back, ${activeProfile.fullName}`
-            : "Doctor Dashboard"
-        }
-        description={
-          activeProfile?.specialization
-            ? `${activeProfile.specialization} • Overview of appointments, schedule availability, and clinical activity.`
-            : "Monitor today's schedule, consultations, and practice updates."
-        }
-        actions={
-          <>
+      <section className="relative overflow-hidden rounded-3xl border border-slate-200/85 bg-gradient-to-br from-[#0b1f3a] via-[#0e345a] to-[#0f766e] p-6 text-white shadow-md sm:p-7">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-2 rounded-full border border-teal-300/35 bg-teal-400/15 px-3 py-1 text-xs font-semibold text-teal-100">
+              Doctor Clinical Workspace
+            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              {formattedDoctorName
+                ? `Welcome back, ${formattedDoctorName}`
+                : "Welcome back, Doctor"}
+            </h1>
+            <p className="max-w-2xl text-[15px] leading-relaxed text-sky-100/90">
+              {activeProfile?.specialization
+                ? `${activeProfile.specialization} • Overview of appointments, schedule availability, and clinical activity.`
+                : "Monitor today's schedule, consultations, and practice updates."}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
             <Button
               type="button"
               variant="outline"
@@ -636,6 +648,7 @@ export function DashboardOverviewShell() {
               isLoading={isRefreshing}
               leftIcon={<RefreshCw className="h-4 w-4" />}
               onClick={loadDashboardData}
+              className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"
             >
               Refresh
             </Button>
@@ -644,6 +657,7 @@ export function DashboardOverviewShell() {
                 variant="outline"
                 size="sm"
                 leftIcon={<Clock className="h-4 w-4" />}
+                className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"
               >
                 Manage Availability
               </Button>
@@ -653,13 +667,14 @@ export function DashboardOverviewShell() {
                 variant="primary"
                 size="sm"
                 leftIcon={<CalendarCheck className="h-4 w-4" />}
+                className="bg-white text-[#0b1f3a] hover:bg-sky-50"
               >
                 Manage Appointments
               </Button>
             </Link>
-          </>
-        }
-      />
+          </div>
+        </div>
+      </section>
 
       {env.useMockAuth && (
         <Alert variant="info" title="Mock Overview Data Active">

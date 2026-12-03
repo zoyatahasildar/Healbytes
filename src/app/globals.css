@@ -1,17 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
+  --background: #f6f9fb;
   --surface: #ffffff;
-  --surface-muted: #f1f5f9;
-  --foreground: #0f172a;
-  --foreground-muted: #475569;
-  --border: #e2e8f0;
+  --surface-muted: #edf4f8;
+  --foreground: #0b1f3a;
+  --foreground-muted: #475d77;
+  --border: #dce6ef;
   --primary: #0284c7;
   --primary-hover: #0369a1;
   --primary-soft: #e0f2fe;
   --accent-teal: #0d9488;
   --accent-teal-soft: #ccfbf1;
+  --accent-mint: #10b981;
 }
 
 @theme inline {
@@ -52,23 +53,52 @@
   }
 }
 
+@keyframes hbFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hbSplashProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.hb-animate-fade-up {
+  animation: hbFadeUp 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hb-splash-bar {
+  transform-origin: left center;
+  animation: hbSplashProgress 1550ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .hb-glass {
-  background-color: rgba(255, 255, 255, 0.84);
+  background-color: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.hb-glass-card {
+  background-color: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
 
-.hb-glass-card {
-  background-color: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
 .hb-clinical-mesh {
-  background-color: #f8fafc;
+  background-color: #f6f9fb;
   background-image:
-    radial-gradient(at 8% 12%, rgba(14, 165, 233, 0.12) 0px, transparent 48%),
-    radial-gradient(at 92% 8%, rgba(20, 184, 166, 0.11) 0px, transparent 45%),
+    radial-gradient(at 6% 10%, rgba(14, 165, 233, 0.11) 0px, transparent 48%),
+    radial-gradient(at 92% 8%, rgba(13, 148, 136, 0.1) 0px, transparent 45%),
     radial-gradient(at 52% 94%, rgba(56, 189, 248, 0.08) 0px, transparent 52%);
 }
 
@@ -80,23 +110,30 @@
 
 .hb-interactive-card {
   transition:
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 200ms ease,
-    border-color 200ms ease;
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease,
+    border-color 220ms ease;
 }
 
 @media (hover: hover) {
   .hb-interactive-card:hover {
     transform: translateY(-2px);
     box-shadow:
-      0 12px 28px -10px rgba(2, 132, 199, 0.12),
-      0 4px 12px -4px rgba(15, 23, 42, 0.06);
+      0 14px 30px -12px rgba(2, 132, 199, 0.15),
+      0 4px 12px -4px rgba(11, 31, 58, 0.06);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .hb-animate-fade-up,
+  .hb-splash-bar,
   .hb-interactive-card,
   .hb-interactive-card:hover {
+    animation: none;
     transition: none;
     transform: none;
   }

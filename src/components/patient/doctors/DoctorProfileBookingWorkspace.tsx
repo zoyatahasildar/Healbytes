@@ -1711,7 +1711,8 @@ export function DoctorProfileBookingWorkspace({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left column: Doctor Profile Details */}
           <div className="space-y-6 lg:col-span-7">
-            <Card>
+            <Card className="overflow-hidden border-slate-200/90">
+              <div className="h-2 w-full bg-gradient-to-r from-[#0b1f3a] via-sky-600 to-teal-500" />
               <CardContent className="space-y-6 p-6">
                 {/* Identity Header */}
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -1892,7 +1893,7 @@ export function DoctorProfileBookingWorkspace({
 
           {/* Right column: Date Selection & Slot Availability */}
           <div className="space-y-6 lg:col-span-5">
-            <Card>
+            <Card id="booking-section" className="scroll-mt-24 border-slate-200/90">
               <CardContent className="space-y-5 p-6">
                 <div className="flex items-start justify-between gap-3">
                   <div>

@@ -2,7 +2,18 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { LogIn, RefreshCw, ShieldAlert } from "lucide-react";
+import {
+  Bell,
+  CalendarCheck,
+  CreditCard,
+  FileText,
+  FolderHeart,
+  LogIn,
+  MessageSquare,
+  RefreshCw,
+  ShieldAlert,
+  Stethoscope,
+} from "lucide-react";
 import { PATIENT_ROUTES } from "@/constants";
 import { usePatientAuth } from "@/hooks";
 import {
@@ -22,7 +33,6 @@ import { formatDateOnlyConsistent } from "@/lib/patient-dashboard.helpers";
 import { medicalRecordsService } from "@/services/medical-records/medical-records.service";
 import { fetchPrescriptionPdfBlob } from "@/services/prescriptions/doctor-prescriptions.api.adapter";
 import { DocumentViewerModal } from "@/components/shared/DocumentViewerModal";
-import { PageHeader } from "@/components/layout";
 import { ClinicalBreakdownCard } from "@/components/shared/ClinicalChartCard";
 import { Alert, Badge, Button, Card, CardContent } from "@/components/ui";
 import {
@@ -814,9 +824,57 @@ export function PatientDashboardWorkspace() {
   }
 
   const firstName = getFirstName(profile?.fullName || user?.fullName);
+  const hour = new Date().getHours();
+  const timeGreeting =
+    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const welcomeTitle = firstName
     ? `Welcome back, ${firstName}`
     : "Welcome to your Patient Dashboard";
+
+  const PATIENT_HERO_SHORTCUTS = [
+    {
+      label: "Book a Doctor",
+      href: PATIENT_ROUTES.doctors,
+      icon: Stethoscope,
+      tone: "bg-sky-50 text-sky-700 border-sky-200/80",
+    },
+    {
+      label: "My Appointments",
+      href: PATIENT_ROUTES.appointments,
+      icon: CalendarCheck,
+      tone: "bg-teal-50 text-teal-700 border-teal-200/80",
+    },
+    {
+      label: "My Prescriptions",
+      href: PATIENT_ROUTES.prescriptions,
+      icon: FileText,
+      tone: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+    },
+    {
+      label: "My Medical Records",
+      href: PATIENT_ROUTES.records,
+      icon: FolderHeart,
+      tone: "bg-cyan-50 text-cyan-700 border-cyan-200/80",
+    },
+    {
+      label: "Messages",
+      href: PATIENT_ROUTES.messages,
+      icon: MessageSquare,
+      tone: "bg-sky-50 text-sky-700 border-sky-200/80",
+    },
+    {
+      label: "Payments",
+      href: PATIENT_ROUTES.payments,
+      icon: CreditCard,
+      tone: "bg-teal-50 text-teal-700 border-teal-200/80",
+    },
+    {
+      label: "Notifications",
+      href: PATIENT_ROUTES.notifications,
+      icon: Bell,
+      tone: "bg-amber-50 text-amber-800 border-amber-200/80",
+    },
+  ] as const;
 
   const failedPrimarySections = snapshot
     ? (
@@ -831,27 +889,71 @@ export function PatientDashboardWorkspace() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={welcomeTitle}
-        description="Track your upcoming consultations, medical records, prescriptions, and care alerts."
-        actions={
-          <>
-            <Badge variant="teal" dot>
+      <section className="relative overflow-hidden rounded-3xl border border-sky-100 bg-gradient-to-br from-[#0b1f3a] via-[#0e345a] to-[#0f766e] p-6 text-white shadow-md sm:p-7">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-2 rounded-full border border-teal-300/35 bg-teal-400/15 px-3 py-1 text-xs font-semibold text-teal-100">
               Patient Portal
-            </Badge>
+            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              {welcomeTitle}
+            </h1>
+            <p className="text-base font-medium text-teal-200">
+              {timeGreeting}! How are you feeling today?
+            </p>
+            <p className="max-w-2xl text-[15px] leading-relaxed text-sky-100/90">
+              Everything you need for your care is right here — book a visit,
+              check your medicines, view reports, or message your doctor.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href={PATIENT_ROUTES.doctors}
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-[#0b1f3a] shadow-sm transition-colors hover:bg-sky-50"
+            >
+              <Stethoscope className="h-4 w-4 text-sky-600" aria-hidden="true" />
+              Book a Doctor
+            </Link>
             <Button
-              size="sm"
+              size="md"
               variant="outline"
               isLoading={isRefreshing}
               disabled={isInitialLoading}
               onClick={() => void loadSnapshot({ isManualRefresh: true })}
-              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+              className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"
             >
               Refresh
             </Button>
-          </>
-        }
-      />
+          </div>
+        </div>
+      </section>
+
+      {/* Large Icon-Based Accessible Care Shortcuts */}
+      <section aria-label="Quick care shortcuts">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+          {PATIENT_HERO_SHORTCUTS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="hb-interactive-card flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white p-3.5 text-center shadow-2xs hover:border-sky-300"
+              >
+                <span
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border ${item.tone}`}
+                >
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="text-xs font-semibold text-[#0b1f3a] sm:text-[13px]">
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
 
       {globalError && (
         <Alert variant="error" title="Unable to load dashboard">

@@ -642,42 +642,54 @@ export function DoctorDiscoveryWorkspace({
   const workspaceBody = (
     <div className="space-y-6">
       {/* Page Header */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-sky-100/90 bg-gradient-to-br from-white via-sky-50/40 to-teal-50/40 p-5 shadow-[0_6px_24px_-10px_rgba(2,132,199,0.12)] sm:p-6 lg:flex-row lg:items-center lg:justify-between">
-        <div className="space-y-1.5">
+      <section className="relative overflow-hidden rounded-3xl border border-slate-200/85 bg-[#0b1f3a] p-6 text-white shadow-lg sm:p-8 lg:flex lg:items-center lg:justify-between lg:gap-8">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/welcome-splash.jpg"
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-25"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-[#0b1f3a]/95 via-[#0d3b5c]/85 to-[#0f766e]/75"
+        />
+
+        <div className="relative z-10 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={isPatientSession ? "teal" : "primary"} dot>
-              <Stethoscope className="h-3 w-3" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-300/35 bg-teal-400/15 px-3.5 py-1 text-xs font-semibold text-teal-100 backdrop-blur-md">
+              <Stethoscope className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
               {isPatientSession ? "Patient Portal Directory" : "Public Directory"}
-            </Badge>
+            </span>
             {isPatientSession && (
-              <Badge variant="success">
-                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/35 bg-emerald-400/15 px-3.5 py-1 text-xs font-semibold text-emerald-100 backdrop-blur-md">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
                 Signed in as {profile?.fullName || user?.fullName}
-              </Badge>
+              </span>
             )}
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-white sm:text-4xl">
             Find Doctors
           </h1>
-          <p className="max-w-2xl text-sm text-slate-600">
-            Search HealBytes specialists by name, specialization, consultation
-            mode, fee range, and open availability.
+          <p className="max-w-2xl text-[15px] leading-relaxed text-sky-100/90">
+            Search verified HealBytes specialists by name, specialization,
+            consultation mode, fee in INR, and open availability.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative z-10 mt-5 flex flex-wrap items-center gap-2.5 lg:mt-0">
           {isPatientSession ? (
             <>
               <Link
                 href={PATIENT_ROUTES.dashboard}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:bg-slate-50"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/20"
               >
-                <LayoutDashboard className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                <LayoutDashboard className="h-4 w-4 text-sky-200" aria-hidden="true" />
                 Dashboard
               </Link>
               <Link
                 href={PATIENT_ROUTES.appointments}
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-sky-700"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-sky-500 px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-sky-600"
               >
                 <CalendarCheck className="h-4 w-4" aria-hidden="true" />
                 My Appointments
@@ -686,7 +698,7 @@ export function DoctorDiscoveryWorkspace({
           ) : (
             <Link
               href={PATIENT_ROUTES.login}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 text-sm font-semibold text-sky-700 transition-colors hover:bg-sky-100"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-[#0b1f3a] shadow-sm transition-colors hover:bg-sky-50"
             >
               Patient Sign In
             </Link>

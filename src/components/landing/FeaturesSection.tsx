@@ -1,151 +1,192 @@
+import Link from "next/link";
 import {
-  CalendarPlus,
-  CreditCard,
+  ArrowRight,
+  Bell,
+  CalendarCheck,
   FileText,
+  FolderHeart,
+  HeartHandshake,
   MessageSquare,
-  Video,
-  type LucideIcon,
+  Search,
 } from "lucide-react";
-import { Badge, Card } from "@/components/ui";
-import { MEDICAL_SPECIALIZATIONS } from "@/constants/specialties";
-import { cn } from "@/lib/cn";
+import { PUBLIC_ROUTES } from "@/constants/public-routes";
+import { Badge, Card, CardContent } from "@/components/ui";
 
-interface FeatureItem {
-  title: string;
-  description: string;
-  icon: LucideIcon;
-  accent: "sky" | "teal";
-  spanClass: string;
-}
-
-const FEATURES: FeatureItem[] = [
+const SIMPLE_PILLARS = [
   {
-    title: "Find Doctors & Request Appointments",
+    icon: Search,
+    badge: "Find Trusted Doctors",
+    title: "Search verified specialists with clear fees",
     description:
-      "Search clinicians by medical specialty, review their available dates and time slots, and submit an appointment request directly.",
-    icon: CalendarPlus,
-    accent: "sky",
-    spanClass: "lg:col-span-2",
+      "Browse doctors by specialization, consultation mode, fee range, and open appointment slots — with no hidden surprises.",
+    tone: "bg-sky-50 text-sky-600 border-sky-100",
+    href: PUBLIC_ROUTES.doctors,
+    cta: "Browse directory",
   },
   {
-    title: "In-Person or Virtual Consultations",
+    icon: CalendarCheck,
+    badge: "Book Effortlessly",
+    title: "Pick a date and slot in seconds",
     description:
-      "Choose between visiting a doctor at their clinic or connecting online through a virtual consultation based on your care needs.",
-    icon: Video,
-    accent: "teal",
-    spanClass: "lg:col-span-2",
+      "Select in-person or virtual care, choose a convenient time slot, and track approval, rescheduling, and visit status.",
+    tone: "bg-teal-50 text-teal-600 border-teal-100",
+    href: PUBLIC_ROUTES.doctors,
+    cta: "See available slots",
   },
   {
-    title: "Communicate With Doctors",
+    icon: FolderHeart,
+    badge: "Medical Records",
+    title: "Your health documents in one place",
     description:
-      "Stay in touch with your doctor through direct conversation threads for visit preparation, clarifications, and follow-up guidance.",
-    icon: MessageSquare,
-    accent: "sky",
-    spanClass: "lg:col-span-2",
+      "Upload lab reports, scans, and visit summaries once and view PDFs or images whenever you or your doctor need them.",
+    tone: "bg-emerald-50 text-emerald-600 border-emerald-100",
+    href: PUBLIC_ROUTES.patientLogin,
+    cta: "Open patient portal",
   },
   {
-    title: "Access Prescriptions & Medical Reports",
-    description:
-      "Keep digital prescriptions, dosage instructions, and consultation reports organized in one place so you can reference them anytime.",
     icon: FileText,
-    accent: "teal",
-    spanClass: "lg:col-span-3",
+    badge: "Digital Prescriptions",
+    title: "Clear medicines, dosage, and instructions",
+    description:
+      "Review doctor-issued prescriptions with medicine names, frequencies, durations, and printable views anytime.",
+    tone: "bg-sky-50 text-sky-700 border-sky-100",
+    href: PUBLIC_ROUTES.patientLogin,
+    cta: "View prescriptions",
   },
   {
-    title: "Manage Appointments & Payments",
+    icon: MessageSquare,
+    badge: "Messages & Alerts",
+    title: "Stay connected with your care team",
     description:
-      "Track pending doctor approvals, upcoming visits, past consultation history, and payment records from a unified patient dashboard.",
-    icon: CreditCard,
-    accent: "sky",
-    spanClass: "lg:col-span-3",
+      "Direct patient-doctor messaging and real-time notifications keep you informed on approvals, prescriptions, and follow-ups.",
+    tone: "bg-cyan-50 text-cyan-700 border-cyan-100",
+    href: PUBLIC_ROUTES.patientLogin,
+    cta: "Sign in to message",
   },
-];
-
-const FEATURED_SPECIALTIES = MEDICAL_SPECIALIZATIONS.slice(0, 6);
+  {
+    icon: Bell,
+    badge: "Elderly-Friendly Design",
+    title: "Simple words, large buttons, zero clutter",
+    description:
+      "Designed for patients of all ages with readable typography, clear labels, and step-by-step guidance.",
+    tone: "bg-teal-50 text-teal-700 border-teal-100",
+    href: PUBLIC_ROUTES.patientRegister,
+    cta: "Create free account",
+  },
+] as const;
 
 export function FeaturesSection() {
   return (
     <section
-      id="services"
-      aria-labelledby="services-heading"
-      className="scroll-mt-20 bg-slate-50 py-16 sm:py-20 lg:py-24"
+      id="explore"
+      aria-labelledby="features-heading"
+      className="border-b border-slate-200/80 bg-[#f6f9fb] py-16 sm:py-24"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-2xl text-center">
-          <Badge variant="primary" className="mb-3">
-            Platform Services
+        {/* Section 1: Healthcare made simple */}
+        <div className="mx-auto max-w-3xl text-center">
+          <Badge variant="primary" dot className="mb-3.5">
+            Healthcare Made Simple
           </Badge>
           <h2
-            id="services-heading"
-            className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
+            id="features-heading"
+            className="text-3xl font-bold tracking-tight text-[#0b1f3a] sm:text-4xl"
           >
-            Everything you need for coordinated patient care
+            Everything you need for calm, connected care
           </h2>
-          <p className="mt-3 text-base text-slate-600">
-            Designed to simplify how patients discover doctors, schedule
-            consultations, communicate, and review clinical records.
+          <p className="mt-4 text-base leading-relaxed text-slate-600 sm:text-lg">
+            From finding the right specialist to reviewing your prescriptions
+            and lab reports, HealBytes keeps every step straightforward.
           </p>
         </div>
 
-        <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-6">
-          {FEATURES.map((feature, index) => {
-            const Icon = feature.icon;
-            const isLastOddOnMd = index === FEATURES.length - 1;
-
+        {/* Sections 2, 3, 4, 5, 7 */}
+        <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {SIMPLE_PILLARS.map((item) => {
+            const Icon = item.icon;
             return (
               <Card
-                key={feature.title}
+                key={item.badge}
                 padding="lg"
-                className={cn(
-                  "hb-interactive-card flex flex-col justify-between rounded-2xl border-slate-200/85 bg-white/95 hover:border-sky-200",
-                  feature.spanClass,
-                  isLastOddOnMd && "md:col-span-2 lg:col-span-3"
-                )}
+                className="hb-interactive-card flex flex-col justify-between border-slate-200/85 bg-white"
               >
-                <div>
-                  <div
-                    className={cn(
-                      "flex h-12 w-12 items-center justify-center rounded-xl border shadow-2xs",
-                      feature.accent === "teal"
-                        ? "border-teal-100 bg-gradient-to-br from-teal-50 to-emerald-50/70 text-teal-600"
-                        : "border-sky-100 bg-gradient-to-br from-sky-50 to-cyan-50/70 text-sky-600"
-                    )}
-                  >
-                    <Icon className="h-5 w-5" aria-hidden="true" />
+                <CardContent className="p-0">
+                  <div className="flex items-center justify-between gap-3">
+                    <span
+                      className={`flex h-12 w-12 items-center justify-center rounded-2xl border ${item.tone}`}
+                    >
+                      <Icon className="h-6 w-6" aria-hidden="true" />
+                    </span>
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                      {item.badge}
+                    </span>
                   </div>
 
-                  <h3 className="mt-5 text-lg font-semibold tracking-tight text-slate-900">
-                    {feature.title}
+                  <h3 className="mt-5 text-lg font-bold text-[#0b1f3a]">
+                    {item.title}
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                    {feature.description}
+                  <p className="mt-2.5 text-[15px] leading-relaxed text-slate-600">
+                    {item.description}
                   </p>
+                </CardContent>
+
+                <div className="mt-6 border-t border-slate-100 pt-4">
+                  <Link
+                    href={item.href}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-700 transition-colors hover:text-sky-900"
+                  >
+                    {item.cta}
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
                 </div>
               </Card>
             );
           })}
         </div>
 
-        {/* Supported Medical Specialties Preview */}
-        <div className="mt-10 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
-                Browse across key medical specialties
-              </p>
-              <p className="text-xs text-slate-500">
-                Examples of care areas supported on HealBytes
-              </p>
+        {/* Visual Split Spotlight: Records & Prescriptions */}
+        <div className="mt-14 grid items-center gap-8 rounded-3xl border border-slate-200/85 bg-white p-6 shadow-sm sm:p-10 lg:grid-cols-12">
+          <div className="lg:col-span-6">
+            <div className="inline-flex items-center gap-2 rounded-full bg-teal-50 px-3.5 py-1 text-xs font-semibold text-teal-700">
+              <HeartHandshake className="h-4 w-4" aria-hidden="true" />
+              Continuity of Care
             </div>
-            <div className="flex flex-wrap gap-2">
-              {FEATURED_SPECIALTIES.map((specialty) => (
-                <span
-                  key={specialty.value}
-                  className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700"
-                >
-                  {specialty.label}
-                </span>
-              ))}
+            <h3 className="mt-4 text-2xl font-bold tracking-tight text-[#0b1f3a] sm:text-3xl">
+              Your medical records &amp; prescriptions, always ready
+            </h3>
+            <p className="mt-3 text-base leading-relaxed text-slate-600">
+              No more searching through paper folders or messaging apps before a
+              visit. View uploaded lab PDFs, diagnostic images, and active
+              prescriptions in one organized library.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href={PUBLIC_ROUTES.patientLogin}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700"
+              >
+                Access Your Records
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link
+                href={PUBLIC_ROUTES.doctors}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-5 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+              >
+                Find a Doctor
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-100">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/hero-clinical.jpg"
+                alt="Doctor reviewing digital medical records and prescriptions with a patient"
+                width={1280}
+                height={720}
+                decoding="async"
+                className="h-64 w-full object-cover object-center sm:h-72"
+              />
             </div>
           </div>
         </div>

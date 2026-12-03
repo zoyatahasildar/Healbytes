@@ -1,116 +1,80 @@
-import {
-  CalendarClock,
-  CheckCircle2,
-  ClipboardCheck,
-  Search,
-  type LucideIcon,
-} from "lucide-react";
-import { Badge, Card } from "@/components/ui";
-import { cn } from "@/lib/cn";
+import { CalendarCheck, Search, Stethoscope } from "lucide-react";
+import { Badge } from "@/components/ui";
 
-interface StepItem {
-  step: string;
-  title: string;
-  description: string;
-  icon: LucideIcon;
-  accent: "sky" | "teal";
-}
-
-const STEPS: StepItem[] = [
+const STEPS = [
   {
     step: "01",
-    title: "Discover a doctor",
-    description:
-      "Browse doctors by specialty, consultation mode, and profile details to choose a clinician suited to your visit.",
     icon: Search,
-    accent: "sky",
+    title: "Find your doctor",
+    description:
+      "Search by name, medical specialty, consultation mode, or fee in INR. Check verified credentials and open time slots.",
   },
   {
     step: "02",
-    title: "Choose an available slot",
+    icon: CalendarCheck,
+    title: "Request your time slot",
     description:
-      "Select an open appointment date and time window from the doctor's schedule and send your request.",
-    icon: CalendarClock,
-    accent: "teal",
+      "Choose an available date and time, add a short note on why you are visiting, and submit your request in one tap.",
   },
   {
     step: "03",
-    title: "Wait for doctor approval",
+    icon: Stethoscope,
+    title: "Consult & stay informed",
     description:
-      "Your doctor reviews the appointment request and confirms your booking so both schedules stay aligned.",
-    icon: CheckCircle2,
-    accent: "sky",
+      "Meet in-clinic or via your virtual link, message your doctor, and view your prescriptions and medical records anytime.",
   },
-  {
-    step: "04",
-    title: "Attend & access records",
-    description:
-      "Complete your in-person or virtual consultation, then view prescriptions, notes, and medical reports anytime.",
-    icon: ClipboardCheck,
-    accent: "teal",
-  },
-];
+] as const;
 
 export function HowItWorksSection() {
   return (
     <section
       id="how-it-works"
       aria-labelledby="how-it-works-heading"
-      className="scroll-mt-20 border-y border-slate-200/80 bg-white py-16 sm:py-20 lg:py-24"
+      className="border-b border-slate-200/80 bg-[#edf4f8]/65 py-16 sm:py-24"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
-          <Badge variant="teal" className="mb-3">
-            How It Works
+          <Badge variant="primary" dot className="mb-3.5">
+            How HealBytes Works
           </Badge>
           <h2
             id="how-it-works-heading"
-            className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
+            className="text-3xl font-bold tracking-tight text-[#0b1f3a] sm:text-4xl"
           >
-            A clear four-step path from booking to follow-up
+            Three simple steps to better care
           </h2>
-          <p className="mt-3 text-base text-slate-600">
-            Every appointment follows a transparent request, approval, and
-            record-keeping flow.
+          <p className="mt-3 text-base leading-relaxed text-slate-600 sm:text-lg">
+            Designed so anyone — including first-time visitors and elderly
+            patients — can book and manage care effortlessly.
           </p>
         </div>
 
-        <ol className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
           {STEPS.map((item) => {
             const Icon = item.icon;
             return (
-              <li key={item.step} className="flex">
-                <Card
-                  padding="lg"
-                  className="hb-interactive-card flex w-full flex-col rounded-2xl border-slate-200/85 bg-gradient-to-b from-white to-slate-50/75 hover:border-sky-200"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <span
-                      className={cn(
-                        "flex h-11 w-11 items-center justify-center rounded-xl border shadow-2xs",
-                        item.accent === "teal"
-                          ? "border-teal-100 bg-gradient-to-br from-teal-50 to-emerald-50/70 text-teal-600"
-                          : "border-sky-100 bg-gradient-to-br from-sky-50 to-cyan-50/70 text-sky-600"
-                      )}
-                    >
-                      <Icon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-500">
-                      Step {item.step}
-                    </span>
-                  </div>
-
-                  <h3 className="mt-5 text-base font-semibold tracking-tight text-slate-900">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                    {item.description}
-                  </p>
-                </Card>
-              </li>
+              <div
+                key={item.step}
+                className="hb-interactive-card relative rounded-3xl border border-slate-200/85 bg-white p-7 shadow-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
+                    <Icon className="h-6 w-6" aria-hidden="true" />
+                  </span>
+                  <span className="text-3xl font-bold tracking-tight text-slate-200">
+                    {item.step}
+                  </span>
+                </div>
+                <h3 className="mt-5 text-xl font-bold text-[#0b1f3a]">
+                  {item.title}
+                </h3>
+                <p className="mt-2.5 text-[15px] leading-relaxed text-slate-600">
+                  {item.description}
+                </p>
+              </div>
             );
           })}
-        </ol>
+        </div>
       </div>
     </section>
   );

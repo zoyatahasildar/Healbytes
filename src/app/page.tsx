@@ -7,19 +7,21 @@ import {
   LandingFooter,
   LandingNavbar,
   TrustSection,
+  WelcomeSplash,
 } from "@/components/landing";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "HealBytes — Healthcare Appointments & Communication",
+    absolute: "HealBytes — Healthcare That Puts You First",
   },
   description:
-    "Discover trusted doctors, request in-person or virtual consultations, communicate with your care team, and manage prescriptions, medical reports, and payments.",
+    "Connect with trusted doctors, manage your health records, book consultations, and stay informed — all in one place.",
 };
 
 export default function HomePage() {
   return (
-    <div id="top" className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+    <div id="top" className="flex min-h-screen flex-col bg-[#f6f9fb] text-[#0b1f3a]">
+      <WelcomeSplash />
       <LandingNavbar />
       <main className="flex-1">
         <HeroSection />
